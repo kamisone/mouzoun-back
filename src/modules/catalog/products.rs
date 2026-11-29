@@ -721,7 +721,10 @@ async fn write_common(
             slug_of(t),
             opt(&t.subtitle),
             opt(&t.short_description),
-            opt(&t.description),
+            // Rich-text editor HTML, kept to the editor's allowlist (rendered as HTML).
+            opt(&t.description)
+                .map(|d| crate::modules::pages::validate::clean_richtext(&d))
+                .filter(|d| !d.trim().is_empty()),
             &clean_list(&t.highlights),
             &clean_list(&t.included),
             &clean_list(&t.not_included),

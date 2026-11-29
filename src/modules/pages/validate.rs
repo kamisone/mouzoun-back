@@ -816,6 +816,27 @@ pub fn clean_richtext(html: &str) -> String {
         .to_string()
 }
 
+/// Rich text for display: editor HTML through [`clean_richtext`]; plain text (descriptions saved
+/// before the rich-text editor) escaped into paragraphs, a blank line between two, `<br>` inside.
+pub fn richtext_html(s: &str) -> String {
+    let s = s.trim();
+    if s.starts_with('<') {
+        return clean_richtext(s);
+    }
+    let escape = |x: &str| {
+        x.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    };
+    s.replace("\r\n", "\n")
+        .split("\n\n")
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| format!("<p>{}</p>", p.lines().map(escape).collect::<Vec<_>>().join("<br>")))
+        .collect()
+}
+
 /// Broader allowlist for the HTML section (layout markup, images, tables), never scripts.
 pub fn clean_html(html: &str) -> String {
     ammonia::Builder::default()
@@ -1305,5 +1326,18 @@ mod tests {
             codes.contains(&("/blocks/1/hidden_locales/0", "unknown_locale")),
             "{codes:?}"
         );
+    }
+
+    #[test]
+    fn richtext_html_cleans_editor_html_and_wraps_plain_text() {
+        assert_eq!(
+            richtext_html("<p>Une <strong>tente</strong></p><script>alert(1)</script>"),
+            "<p>Une <strong>tente</strong></p>"
+        );
+        assert_eq!(
+            richtext_html("Ligne 1\nLigne <2>\n\nSuite & fin"),
+            "<p>Ligne 1<br>Ligne &lt;2&gt;</p><p>Suite &amp; fin</p>"
+        );
+        assert_eq!(richtext_html("  "), "");
     }
 }

@@ -572,7 +572,12 @@ pub async fn detail(
 
     let page = ProductPage {
         card,
-        description: text.description,
+        // Sanitised HTML (also rows saved before the editor cleaned them, and older plain text).
+        description: text
+            .description
+            .as_deref()
+            .map(crate::modules::pages::validate::richtext_html)
+            .filter(|d| !d.is_empty()),
         highlights: text.highlights,
         included: text.included,
         not_included: text.not_included,
