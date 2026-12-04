@@ -151,7 +151,8 @@ pub async fn save_translation(
         "INSERT INTO email_template_translations (email_template_id, locale, subject, body_html, body_text)
          VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (email_template_id, locale)
-         DO UPDATE SET subject = EXCLUDED.subject, body_html = EXCLUDED.body_html, body_text = EXCLUDED.body_text",
+         DO UPDATE SET subject = EXCLUDED.subject, body_html = EXCLUDED.body_html, body_text = EXCLUDED.body_text,
+                       updated_at = now()",
         template.id,
         locale,
         subject,

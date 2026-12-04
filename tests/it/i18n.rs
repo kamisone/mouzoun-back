@@ -1013,6 +1013,14 @@ async fn complete_for_launch(app: &TestApp, db: &PgPool, code: &str) {
 #[sqlx::test(migrations = "./migrations")]
 async fn a_language_launches_only_once_its_checklist_passes_and_can_be_withdrawn(db: PgPool) {
     let app = TestApp::new(db.clone()).await;
+    // One customer email without its Spanish version (0040 seeds them all).
+    sqlx::query(
+        "DELETE FROM email_template_translations WHERE locale = 'es'
+           AND email_template_id = (SELECT id FROM email_templates WHERE code = 'review_request')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     let missing = blocking(&app, "es").await;
     assert!(
         missing.contains(&"emails".to_string()) && missing.contains(&"home".to_string()),
@@ -1317,6 +1325,14 @@ async fn the_translations_screen_matches_completeness_and_publishes_complete_one
 #[sqlx::test(migrations = "./migrations")]
 async fn the_email_editor_has_a_tab_per_language_and_validates_variables(db: PgPool) {
     let app = TestApp::new(db.clone()).await;
+    // As before migration 0040: no Spanish or German booking confirmation.
+    sqlx::query(
+        "DELETE FROM email_template_translations WHERE locale IN ('es', 'de')
+           AND email_template_id = (SELECT id FROM email_templates WHERE code = 'booking_confirmation')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     let (st, list) = app.admin(Method::GET, "/v1/admin/emails", None).await;
     assert_eq!(st, StatusCode::OK, "{list}");
     let conf = list["data"]

@@ -285,6 +285,71 @@ async fn every_seeded_template_renders_in_french_english_and_arabic(db: PgPool) 
     }
 }
 
+/// Migration `0040_email_es_de`: every customer template exists in Spanish and German, renders
+/// in that language (not through the fallback) and uses exactly the French version's variables.
+#[sqlx::test(migrations = "./migrations")]
+async fn every_customer_template_is_translated_into_spanish_and_german(db: PgPool) {
+    let sender = Arc::new(RecordingSender::default());
+    let mailer = mailer(&db, &sender);
+    let variables = |source: &str| {
+        let env = minijinja::Environment::new();
+        let mut used: Vec<String> = env
+            .template_from_str(source)
+            .unwrap_or_else(|e| panic!("{e}: {source}"))
+            .undeclared_variables(true)
+            .into_iter()
+            .collect();
+        used.sort();
+        used
+    };
+    let customer = TEMPLATE_CODES.iter().filter(|c| !c.starts_with("staff_"));
+    assert_eq!(customer.clone().count(), 45);
+    for code in customer {
+        let rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT t.locale, t.subject, t.body_html FROM email_template_translations t
+             JOIN email_templates e ON e.id = t.email_template_id
+             WHERE e.code = $1 AND t.locale IN ('fr', 'es', 'de') ORDER BY t.locale",
+        )
+        .bind(code)
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        let fr = rows.iter().find(|r| r.0 == "fr").expect("French");
+        for locale in ["es", "de"] {
+            let row = rows
+                .iter()
+                .find(|r| r.0 == locale)
+                .unwrap_or_else(|| panic!("{code} [{locale}] missing"));
+            assert_eq!(
+                variables(&row.1),
+                variables(&fr.1),
+                "{code} [{locale}] subject"
+            );
+            assert_eq!(
+                variables(&row.2),
+                variables(&fr.2),
+                "{code} [{locale}] body"
+            );
+            let out = admin::render_preview(&mailer, code, locale, None)
+                .await
+                .unwrap_or_else(|e| panic!("{code} [{locale}]: {e}"));
+            assert!(
+                out.html.contains(&format!(r#"lang="{locale}""#)),
+                "{code} [{locale}] sent in its own language"
+            );
+            for rendered in [&out.subject, &out.html, &out.text] {
+                assert!(
+                    !rendered.contains("{{") && !rendered.contains("{%"),
+                    "{code} [{locale}] left a tag"
+                );
+                for french in ["L'équipe", "Voir ma", "Vendeur :", "Une question"] {
+                    assert!(!rendered.contains(french), "{code} [{locale}]: {french}");
+                }
+            }
+        }
+    }
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn locales_follow_the_booking_then_customer_then_fall_back(db: PgPool) {
     let sender = Arc::new(RecordingSender::default());
@@ -713,7 +778,14 @@ async fn an_activity_booked_alone_gets_its_emails(db: PgPool) {
 async fn emails_follow_the_booking_language_then_its_fallback_never_mixed(db: PgPool) {
     let sender = Arc::new(RecordingSender::default());
     let registry = registry(&db, &mailer(&db, &sender));
-    // A Spanish booking confirmation (the owner's text; the seed's French layout reused).
+    // The owner's own Spanish text; no German template at all (0040's rows removed).
+    sqlx::query(
+        "DELETE FROM email_template_translations WHERE locale IN ('es', 'de')
+           AND email_template_id = (SELECT id FROM email_templates WHERE code = 'booking_confirmation')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO email_template_translations (email_template_id, locale, subject, body_html, body_text)
          SELECT email_template_id, 'es', 'Tu estancia está confirmada', body_html, body_text

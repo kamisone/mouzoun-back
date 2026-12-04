@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO email_template_translations (email_template_id, locale, subject, body_html, body_text)\n         VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (email_template_id, locale)\n         DO UPDATE SET subject = EXCLUDED.subject, body_html = EXCLUDED.body_html, body_text = EXCLUDED.body_text,\n                       updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6994f5d42e73c4a65ce1d572374e67ca702e6ab183c0f6dab3b36101bb8ee79"
+}

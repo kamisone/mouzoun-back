@@ -6,8 +6,8 @@
 //!   afterwards ("fr modifié");
 //! - de: active, not public; one activity complete and published in German (visible through a
 //!   preview link only), one active preview link (printed once);
-//! - emails: every customer email in Spanish (seed text, the booking confirmation with a Spanish
-//!   subject); none in German, so its launch checklist lists them.
+//! - emails: none here, the customer emails in Spanish and German come from migration
+//!   `0040_email_es_de` (German still lacks its home page, so its launch checklist blocks).
 //!
 //! Demo text only: every value is marked `[seed]` and is a generic placeholder in the language
 //! (never the French text), so the strict rules see it as complete. Never for production.
@@ -440,19 +440,6 @@ pub async fn seed(pool: &PgPool, admin_email: &str) -> anyhow::Result<String> {
         .execute(pool)
         .await?;
     }
-    // Customer emails in Spanish: seed text around the French layout's variables, so the Spanish
-    // launch checklist passes (the owner rewrites them in Admin › E-mails). None in German.
-    sqlx::query!(
-        "INSERT INTO email_template_translations (email_template_id, locale, subject, body_html, body_text)
-         SELECT t.email_template_id, 'es',
-                CASE e.code WHEN 'booking_confirmation' THEN '[seed] Tu estancia está confirmada' ELSE '[seed] ' || t.subject END,
-                '<p>[seed] Plantilla de ejemplo, por traducir por el propietario.</p>' || t.body_html, ''
-         FROM email_template_translations t JOIN email_templates e ON e.id = t.email_template_id
-         WHERE t.locale = 'fr' AND e.code NOT LIKE 'staff\\_%'
-         ON CONFLICT DO NOTHING"
-    )
-    .execute(pool)
-    .await?;
     sqlx::query!("UPDATE locales SET is_public = true, launched_at = now(), launched_by = $1 WHERE code = 'es'", admin)
         .execute(pool)
         .await?;

@@ -5,7 +5,8 @@ links), `back/src/modules/emails/` (Admin › E-mails), `back/src/services/email
 formatting), `front/server/middleware/locale-gate.ts` (public languages, root `/`, preview,
 withdrawal), `front/server/plugins/locale-preview.ts`, `front/app/plugins/public-locales.ts`,
 `front/app/composables/usePublicLocales.ts` and `useAdminLocales.ts`.
-Migrations `0037_locales_strict`, `0038_locale_preview_links`, `0039_email_locale_fallback`.
+Migrations `0037_locales_strict`, `0038_locale_preview_links`, `0039_email_locale_fallback`,
+`0040_email_es_de`.
 Permissions: `locales.manage` (super_admin, manager) for Langues; `content.read` for Traductions
 and E-mails (read); publishing a translation needs the entity's own publish permission
 (`products.write`, `shop.catalog`, `content.publish`); editing emails needs `content.publish`.
@@ -138,6 +139,14 @@ The language of an email is the booking's, order's, inquiry's or subscriber's (s
 creation), else the customer's preference. The template used is that language's when complete,
 otherwise the next one of its `fallback_code` chain (es → en → fr), whole: never a mix.
 `email_log.locale` is the language sent, `requested_locale` the one wanted when they differ.
+
+Migration `0040_email_es_de` writes every customer template in Spanish ("tú") and German ("Sie"),
+translated from the French with the same layout and variables (a test checks both). It never
+overwrites a translation saved in the admin (only the old dev seed's `[seed]` placeholders), and
+its down migration removes only its rows nobody edited since (fixed `created_at`/`updated_at`;
+saving in the admin sets `updated_at`). Corrections are made in Admin › E-mails, not in a new
+migration. The legal footer of the order confirmation (`templates/order_legal.html`) has its own
+Spanish and German text.
 Dates, amounts, guest counts and cancellation wording follow the language sent
 (`services/email/format.rs`, `labels.rs`; German and Spanish added there).
 
@@ -165,7 +174,7 @@ No other code lists languages: `tests/it/locale_lists.rs` and
 ## Development seed
 
 `cargo run --bin seed_dev -- languages` (also part of the full seed): Spanish public (home, two
-activities, one stay, site texts and every customer email; the village visit complete but not
+activities, one stay and site texts; the emails come from `0040`; the village visit complete but not
 published, the "Week-end dans le désert" package incomplete, the "À propos" page "fr modifié"),
 German prepared (the farm visit published in German, one preview link printed once). Every text
 is a `[seed]` placeholder in the language, never for production.
@@ -180,13 +189,16 @@ is a `[seed]` placeholder in the language, never for production.
 - the checkout button labels: "Pedido con obligación de pago", "Zahlungspflichtig bestellen";
 - the URL segments above;
 - email wording in code: `services/email/labels.rs`, `format.rs` (dates), shop email labels and
-  return statuses (`services/shop/emails.rs`).
+  return statuses (`services/shop/emails.rs`);
+- the 45 customer email templates of `0040_email_es_de` (Admin › E-mails, "Envoyer un test" to
+  see each one), and the order legal footer `services/email/templates/order_legal.html`.
 
 **With the company's lawyer**: selling to consumers on a Spanish or German page while the terms of
 sale and legal notices exist in French and English only (today the shop ships to France only;
 the es/de footer and checkout link to the English pages, marked "Disponible en inglés" / "auf
 Englisch verfügbar"), and whether the CGV must be translated before shipping to Spain or Germany
-is switched on.
+is switched on; and the Spanish and German legal footer of the order confirmation (seller,
+withdrawal right, guarantee, mediator), which says the withdrawal form and the terms are attached.
 
 ## Known limits
 
