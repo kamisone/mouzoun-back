@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE category_translations SET published_at = COALESCE(published_at, now()), reviewed_at = now()\n                 WHERE category_id = $1 AND locale = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33713f3c013516f464ec28ab4acf79ef12f8932da889b8ded39b3d1513553496"
+}

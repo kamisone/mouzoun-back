@@ -189,15 +189,16 @@ impl Mailer {
         template: &LoadedTemplate,
     ) -> sqlx::Result<Claim> {
         let inserted = sqlx::query_scalar!(
-            "INSERT INTO email_log (template_code, to_email, booking_id, outbox_event_id, locale, status)
-             VALUES ($1, $2, $3, $4, $5, 'queued')
+            "INSERT INTO email_log (template_code, to_email, booking_id, outbox_event_id, locale, requested_locale, status)
+             VALUES ($1, $2, $3, $4, $5, $6, 'queued')
              ON CONFLICT (outbox_event_id, to_email, template_code) DO NOTHING
              RETURNING id",
             template.code,
             job.to_email,
             job.booking_id,
             event_id,
-            template.locale
+            template.locale,
+            (template.requested != template.locale).then_some(template.requested.as_str())
         )
         .fetch_optional(&self.pool)
         .await?;

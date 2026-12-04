@@ -95,10 +95,12 @@ pub async fn start(
         }
         _ => None,
     };
+    let public =
+        crate::modules::i18n::locales::Locales::load(&mut *state.db.acquire().await?).await?;
     let locale = q
         .locale
-        .filter(|l| ["fr", "en", "ar"].contains(&l.as_str()))
-        .unwrap_or_else(|| "fr".into());
+        .filter(|l| public.public().any(|x| &x.code == l))
+        .unwrap_or_else(|| public.default_code().to_string());
     let url = oidc::start(
         &state.cache,
         &state.config.booking,

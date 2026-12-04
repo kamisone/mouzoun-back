@@ -201,6 +201,11 @@ pub enum Event {
         redirects: bool,
         sitemaps: Vec<String>,
     },
+    /// A language was launched, withdrawn or reconfigured (`modules::i18n`): every cache built
+    /// per language (catalog, pages, menus, settings, sitemaps, translation status) is dropped.
+    LocalesChanged {
+        code: String,
+    },
     /// Shop events (orders, stock, carts, provider webhooks): see [`crate::services::shop::events`].
     Shop(crate::services::shop::events::ShopEvent),
 }
@@ -307,6 +312,7 @@ pub mod types {
     pub const PAGE_UPDATED: &str = "page.updated";
     pub const CONTENT_CHANGED: &str = "content.changed";
     pub const SEO_CHANGED: &str = "seo.changed";
+    pub const LOCALES_CHANGED: &str = "locales.changed";
 }
 
 impl Event {
@@ -355,6 +361,7 @@ impl Event {
             Self::PageUpdated { .. } => PAGE_UPDATED,
             Self::ContentChanged { .. } => CONTENT_CHANGED,
             Self::SeoChanged { .. } => SEO_CHANGED,
+            Self::LocalesChanged { .. } => LOCALES_CHANGED,
             Self::Shop(e) => e.event_type(),
         }
     }
@@ -566,6 +573,7 @@ impl Event {
                 "site".into(),
                 json!({ "redirects": redirects, "sitemaps": sitemaps }),
             ),
+            Self::LocalesChanged { code } => ("locale", code.clone(), json!({ "code": code })),
             Self::Shop(e) => e.parts(),
         }
     }

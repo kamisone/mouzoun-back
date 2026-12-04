@@ -93,14 +93,14 @@ pub fn slugify(s: &str) -> String {
 
 /// Public path of the shop (`slug = None`) or of a category, as the Nuxt routes define them
 /// (`pages/shop/[category].vue`): no prefix for the default language, `/en/shop/...`,
-/// `/ar/boutique/...`. Fixed like the routes (`shop.route_prefix` only feeds email links).
+/// `/ar/boutique/...`, `/es/tienda/...`: the segment of the route registry (`seo::routes`).
 pub fn shop_path(locale: &str, default_locale: &str, slug: Option<&str>) -> String {
     let prefix = if locale == default_locale {
         String::new()
     } else {
         format!("/{locale}")
     };
-    let segment = if locale == "en" { "shop" } else { "boutique" };
+    let segment = crate::modules::seo::routes::Ctx::shop_segment(locale);
     match slug {
         Some(s) => format!("{prefix}/{segment}/{s}"),
         None => format!("{prefix}/{segment}"),
@@ -479,6 +479,8 @@ mod tests {
         assert_eq!(shop_path("en", "fr", Some("dates")), "/en/shop/dates");
         assert_eq!(shop_path("ar", "fr", Some("تمور")), "/ar/boutique/تمور");
         assert_eq!(shop_path("en", "fr", None), "/en/shop");
+        assert_eq!(shop_path("es", "fr", Some("datiles")), "/es/tienda/datiles");
+        assert_eq!(shop_path("de", "fr", None), "/de/shop");
         assert!(is_reserved("p"));
         assert_eq!(Scope::Product.code(), "product");
         assert_eq!(Scope::Product.write_permission(), "products.write");

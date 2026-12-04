@@ -10,6 +10,8 @@ pub mod account;
 pub mod booking;
 pub mod booking_admin;
 pub mod catalog;
+pub mod emails;
+pub mod i18n;
 pub mod media;
 pub mod pages;
 pub mod seo;

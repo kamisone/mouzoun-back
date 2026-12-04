@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT key AS \"key!\" FROM settings\n           WHERE value_type = 'localized_text' AND btrim(COALESCE(value->>$2, '')) <> ''\n             AND btrim(COALESCE(value->>$1, '')) = '' ORDER BY key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e160a39b09f61e3fff70a66df08ce7613f12e6894e760621e089ffdf5d31499e"
+}

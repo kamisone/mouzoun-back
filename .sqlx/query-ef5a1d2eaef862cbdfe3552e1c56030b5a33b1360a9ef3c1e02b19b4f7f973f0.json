@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE locales SET is_active = COALESCE($2, is_active), publish_mode = COALESCE($3, publish_mode),\n                fallback_code = $4, sort_order = COALESCE($5, sort_order),\n                intl_locale = COALESCE($6, intl_locale), hreflang = COALESCE($7, hreflang)\n         WHERE code = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef5a1d2eaef862cbdfe3552e1c56030b5a33b1360a9ef3c1e02b19b4f7f973f0"
+}

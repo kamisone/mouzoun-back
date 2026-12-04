@@ -240,10 +240,14 @@ pub async fn listing(
         .collect();
     if !media.is_empty() {
         let (default, all) = crate::modules::pages::service::locales(&mut conn).await?;
+        let strict = crate::modules::i18n::locales::Locales::load(&mut conn)
+            .await?
+            .is_strict(locale);
         let lang = crate::modules::pages::public::Lang {
             locale,
             default: &default,
             all: &all,
+            strict,
         };
         let views = crate::modules::pages::public::media_views(state, &media, &lang).await?;
         for c in &mut out.data {
@@ -339,7 +343,7 @@ pub async fn list(
                LEFT JOIN product_categories rc ON rc.product_id = p.id AND rc.category_id = $13
                JOIN shop_products sp ON sp.product_id = p.id
                LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $1
-               LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+               LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = content_fallback($1)
                LEFT JOIN media_assets m ON m.id = p.cover_media_id AND m.deleted_at IS NULL
                JOIN LATERAL (
                    SELECT min(pv.price_minor) AS price_min, max(pv.price_minor) AS price_max,
@@ -360,6 +364,8 @@ pub async fn list(
                LEFT JOIN LATERAL (SELECT avg(rating)::float8 AS avg, count(*) AS n FROM reviews
                                   WHERE product_id = p.id AND status = 'approved') r ON true
                WHERE p.kind = 'shop_product' AND p.status = 'published' AND p.deleted_at IS NULL
+                 -- Strict locales (es, de): only what is published in that language.
+                 AND (NOT locale_is_strict($1) OR t.published_at IS NOT NULL)
                  AND (sp.available_period IS NULL OR upper(sp.available_period) IS NULL OR upper(sp.available_period) > $9)
                  AND ($2::uuid[] IS NULL OR EXISTS (SELECT 1 FROM product_categories pc WHERE pc.product_id = p.id AND pc.category_id = ANY($2)))
                  AND ($3::text IS NULL OR sp.product_type = $3)
@@ -522,8 +528,9 @@ async fn facets(conn: &mut PgConnection, locale: &str) -> sqlx::Result<Value> {
            FROM vis v JOIN categories c ON c.id = v.id
            LEFT JOIN counts n ON n.id = c.id
            LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = $1
-           LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = (SELECT code FROM locales WHERE is_default)
-           WHERE v.in_menu ORDER BY c.sort_order, 3"#,
+           LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = content_fallback($1)
+           WHERE v.in_menu AND (NOT locale_is_strict($1) OR t.published_at IS NOT NULL)
+           ORDER BY c.sort_order, 3"#,
         locale
     )
     .fetch_all(&mut *conn)
@@ -621,10 +628,12 @@ pub async fn detail(
            JOIN products p ON p.id = tt.product_id
            JOIN shop_products sp ON sp.product_id = p.id
            LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $2
-           LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = (SELECT code FROM locales WHERE is_default)
-           LEFT JOIN LATERAL (SELECT * FROM shop_product_translations s WHERE s.product_id = p.id
-                              ORDER BY (s.locale = $2) DESC, (s.locale = (SELECT code FROM locales WHERE is_default)) DESC LIMIT 1) st ON true
+           LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = content_fallback($2)
+           LEFT JOIN LATERAL (SELECT * FROM shop_product_translations s
+                              WHERE s.product_id = p.id AND (NOT locale_is_strict($2) OR s.locale = $2)
+                              ORDER BY (s.locale = $2) DESC, (s.locale = content_fallback($2)) DESC LIMIT 1) st ON true
            WHERE tt.slug = $1 AND p.kind = 'shop_product' AND p.status = 'published' AND p.deleted_at IS NULL
+             AND (NOT locale_is_strict($2) OR t.published_at IS NOT NULL)
            ORDER BY (tt.locale = $2) DESC LIMIT 1"#,
         slug,
         locale
@@ -644,10 +653,10 @@ pub async fn detail(
                            FILTER (WHERE v.id IS NOT NULL), '[]') AS "values!"
            FROM product_options o
            LEFT JOIN product_option_translations ot ON ot.option_id = o.id AND ot.locale = $2
-           LEFT JOIN product_option_translations od ON od.option_id = o.id AND od.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN product_option_translations od ON od.option_id = o.id AND od.locale = content_fallback($2)
            LEFT JOIN product_option_values v ON v.option_id = o.id
            LEFT JOIN product_option_value_translations vt ON vt.option_value_id = v.id AND vt.locale = $2
-           LEFT JOIN product_option_value_translations vd ON vd.option_value_id = v.id AND vd.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN product_option_value_translations vd ON vd.option_value_id = v.id AND vd.locale = content_fallback($2)
            LEFT JOIN media_assets sm ON sm.id = v.swatch_media_id AND sm.deleted_at IS NULL
            -- A library value's picture when the product has none of its own.
            LEFT JOIN variation_values lv ON lv.id = v.variation_value_id
@@ -764,7 +773,7 @@ pub async fn detail(
             r#"SELECT COALESCE(t.name, d.name) AS "name!", COALESCE(t.slug, d.slug) AS "slug!", pl.is_published
                FROM places pl
                LEFT JOIN place_translations t ON t.place_id = pl.id AND t.locale = $2
-               LEFT JOIN place_translations d ON d.place_id = pl.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+               LEFT JOIN place_translations d ON d.place_id = pl.id AND d.locale = content_fallback($2)
                WHERE pl.id = $1 AND pl.deleted_at IS NULL"#,
             id,
             locale
@@ -778,7 +787,7 @@ pub async fn detail(
         Some(id) => sqlx::query!(
             r#"SELECT COALESCE(t.name, d.name, c.code::text) AS "name!", c.harvest_months FROM farm_crops c
                LEFT JOIN farm_crop_translations t ON t.farm_crop_id = c.id AND t.locale = $2
-               LEFT JOIN farm_crop_translations d ON d.farm_crop_id = c.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+               LEFT JOIN farm_crop_translations d ON d.farm_crop_id = c.id AND d.locale = content_fallback($2)
                WHERE c.id = $1"#,
             id,
             locale
@@ -803,9 +812,10 @@ pub async fn detail(
                   (SELECT min(price_minor) FROM product_variants v WHERE v.product_id = p.id AND v.status = 'active' AND v.deleted_at IS NULL) AS price_min
            FROM related_products r JOIN products p ON p.id = r.related_product_id
            LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $2
-           LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = content_fallback($2)
            LEFT JOIN media_assets m ON m.id = p.cover_media_id AND m.deleted_at IS NULL
            WHERE r.product_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL
+             AND (NOT locale_is_strict($2) OR t.published_at IS NOT NULL)
            ORDER BY r.sort_order LIMIT 8"#,
         p.id,
         locale
@@ -816,7 +826,8 @@ pub async fn detail(
     .map(|r| json!({ "id": r.id, "name": r.name, "slug": r.slug, "image_url": r.image_key.as_deref().map(public_url), "price_min_minor": r.price_min }))
     .collect::<Vec<_>>();
     let slugs: HashMap<String, String> = sqlx::query!(
-        "SELECT locale, slug FROM product_translations WHERE product_id = $1",
+        "SELECT t.locale, t.slug FROM product_translations t JOIN locales l ON l.code = t.locale
+         WHERE t.product_id = $1 AND l.is_public AND (l.publish_mode = 'fallback' OR t.published_at IS NOT NULL)",
         p.id
     )
     .fetch_all(&mut *conn)
@@ -830,8 +841,9 @@ pub async fn detail(
            FROM product_categories pc JOIN categories c ON c.id = pc.category_id AND c.scope = 'shop'
            JOIN shop_visible_categories() v ON v.id = c.id
            LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = $2
-           LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = (SELECT code FROM locales WHERE is_default)
-           WHERE pc.product_id = $1 ORDER BY pc.is_primary DESC, v.depth DESC, c.sort_order"#,
+           LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = content_fallback($2)
+           WHERE pc.product_id = $1 AND (NOT locale_is_strict($2) OR t.published_at IS NOT NULL)
+           ORDER BY pc.is_primary DESC, v.depth DESC, c.sort_order"#,
         p.id,
         locale
     )
@@ -849,7 +861,8 @@ pub async fn detail(
            FROM prim, unnest(prim.path) WITH ORDINALITY AS u(id, n)
            JOIN categories c ON c.id = u.id
            LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = $2
-           LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = content_fallback($2)
+           WHERE NOT locale_is_strict($2) OR t.published_at IS NOT NULL
            ORDER BY u.n"#,
         p.id,
         locale

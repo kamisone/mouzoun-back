@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.code::text AS \"code!\", t.is_active,\n                  COALESCE(array_agg(tr.locale) FILTER (WHERE btrim(tr.subject) <> '' AND btrim(tr.body_html) <> ''), '{}') AS \"complete!\",\n                  (SELECT d.subject FROM email_template_translations d WHERE d.email_template_id = t.id AND d.locale = $1) AS subject\n           FROM email_templates t\n           LEFT JOIN email_template_translations tr ON tr.email_template_id = t.id\n           GROUP BY t.id ORDER BY t.code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "is_active",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "complete!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 3,
+        "name": "subject",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "93254906d8e339e0438bfb8bfe831f13e237132fa0daab471142b19dcbb61e2c"
+}

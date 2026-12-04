@@ -113,24 +113,25 @@ pub async fn run(pool: &PgPool, config: &Config, now: DateTime<Utc>) -> sqlx::Re
     .fetch_all(pool)
     .await?;
 
-    // Every active language: product texts, rate plans and cancellation policies.
+    // Every public language: rate plans and cancellation policies; product texts in the fallback
+    // languages (a strict language only shows the products complete and published in it).
     let untranslated = sqlx::query!(
         r#"SELECT 'product' AS "what!", COALESCE(d.name, p.id::text) AS "name!", l.code AS "locale!"
            FROM products p CROSS JOIN locales l
            LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = (SELECT code FROM locales WHERE is_default)
            LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = l.code
-           WHERE l.is_active AND p.status = 'published' AND p.deleted_at IS NULL
+           WHERE l.is_public AND l.publish_mode = 'fallback' AND p.status = 'published' AND p.deleted_at IS NULL
              AND (t.product_id IS NULL OR btrim(t.name) = '' OR btrim(COALESCE(t.short_description, '')) = '')
            UNION ALL
            SELECT 'rate_plan', rp.code::text, l.code
            FROM rate_plans rp CROSS JOIN locales l
-           WHERE l.is_active AND rp.is_public AND rp.is_active
+           WHERE l.is_public AND rp.is_public AND rp.is_active
              AND NOT EXISTS (SELECT 1 FROM rate_plan_translations t WHERE t.rate_plan_id = rp.id AND t.locale = l.code
                              AND btrim(t.name) <> '')
            UNION ALL
            SELECT 'cancellation_policy', cp.code::text, l.code
            FROM cancellation_policies cp CROSS JOIN locales l
-           WHERE l.is_active AND EXISTS (SELECT 1 FROM rate_plans rp WHERE rp.cancellation_policy_id = cp.id
+           WHERE l.is_public AND EXISTS (SELECT 1 FROM rate_plans rp WHERE rp.cancellation_policy_id = cp.id
                                           AND rp.is_public AND rp.is_active)
              AND NOT EXISTS (SELECT 1 FROM cancellation_policy_translations t WHERE t.cancellation_policy_id = cp.id
                              AND t.locale = l.code AND btrim(t.name) <> '')

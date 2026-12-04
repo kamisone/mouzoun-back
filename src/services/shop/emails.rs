@@ -88,6 +88,13 @@ fn labels(locale: &str) -> Value {
         "ar" => {
             json!({ "details": "الطلب", "discount": "الخصم", "shipping": "التوصيل", "cod_fee": "رسوم الدفع عند الاستلام", "total": "المجموع", "tax_included": "منها الضريبة" })
         }
+        // To be reviewed by a native speaker (back/docs/i18n/README.md).
+        "de" => {
+            json!({ "details": "Bestellung", "discount": "Rabatt", "shipping": "Versand", "cod_fee": "Nachnahmegebühr", "total": "Gesamt", "tax_included": "inkl. MwSt." })
+        }
+        "es" => {
+            json!({ "details": "Pedido", "discount": "Descuento", "shipping": "Envío", "cod_fee": "Gastos de contra reembolso", "total": "Total", "tax_included": "IVA incluido" })
+        }
         _ => {
             json!({ "details": "Order", "discount": "Discount", "shipping": "Shipping", "cod_fee": "Cash on delivery fee", "total": "Total", "tax_included": "incl. VAT" })
         }
@@ -106,6 +113,16 @@ fn return_label(status: &str, locale: &str) -> &'static str {
         ("ar", "rejected") => "مرفوض",
         ("ar", "received") => "تم الاستلام",
         ("ar", _) => "مغلق",
+        ("de", "requested") => "angefragt",
+        ("de", "approved") => "angenommen",
+        ("de", "rejected") => "abgelehnt",
+        ("de", "received") => "eingegangen",
+        ("de", _) => "abgeschlossen",
+        ("es", "requested") => "solicitada",
+        ("es", "approved") => "aceptada",
+        ("es", "rejected") => "rechazada",
+        ("es", "received") => "recibida",
+        ("es", _) => "cerrada",
         (_, "requested") => "requested",
         (_, "approved") => "approved",
         (_, "rejected") => "rejected",

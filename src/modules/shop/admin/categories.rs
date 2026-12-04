@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use axum::{
     Json,
     body::Bytes,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
 };
 use serde::{Deserialize, Deserializer};
@@ -106,6 +106,7 @@ async fn covers(
             locale: &default_locale,
             default: &default_locale,
             all: &all,
+            strict: false,
         },
     )
     .await
@@ -306,6 +307,7 @@ async fn save(
     id: Option<Uuid>,
     c: CategoryInput,
     scope: Scope,
+    unpublish: &[String],
 ) -> AppResult<Uuid> {
     staff.require(scope.write_permission())?;
     let mut tx = state.db.begin().await?;
@@ -452,11 +454,12 @@ async fn save(
         if name.chars().count() > 120 {
             errors.push((format!("translations.{locale}.name"), "too_long"));
         }
-        let given = t.slug.as_deref().map(slugify).filter(|s| !s.is_empty());
+        let slug_in = |s: &str| crate::modules::shop::admin::catalog::slugify_in(s, locale);
+        let given = t.slug.as_deref().map(slug_in).filter(|s| !s.is_empty());
         let explicit = given.is_some();
         let slug = given
             .or_else(|| old_slugs.get(locale).cloned())
-            .unwrap_or_else(|| slugify(&name));
+            .unwrap_or_else(|| slug_in(&name));
         if slug.is_empty() {
             errors.push((format!("translations.{locale}.slug"), "required"));
         } else if scope.has_pages() && cat::is_reserved(&slug) {
@@ -607,6 +610,16 @@ async fn save(
     if scope.has_pages() {
         seo::after_change(&mut tx, &staff.actor(), SHOP_CATEGORY, id, urls).await?;
     }
+    // A published strict translation (es, de) stays complete, or goes offline when asked.
+    crate::modules::i18n::publish::guard_after_save(
+        &mut tx,
+        &state.sections,
+        &staff.actor(),
+        crate::modules::i18n::completeness::EntityType::Category,
+        id,
+        unpublish,
+    )
+    .await?;
     changed(&mut tx, id).await?;
     tx.commit().await.map_err(map_tree_error)?;
     invalidate(state).await;
@@ -627,7 +640,7 @@ pub async fn create_in(
     c: CategoryInput,
     scope: Scope,
 ) -> AppResult<(StatusCode, Json<Value>)> {
-    let id = save(state, staff, None, c, scope).await?;
+    let id = save(state, staff, None, c, scope, &[]).await?;
     let mut conn = state.db.acquire().await?;
     Ok((
         StatusCode::CREATED,
@@ -639,9 +652,10 @@ pub async fn update(
     State(state): State<AppState>,
     staff: Staff,
     Path(id): Path<Uuid>,
+    Query(q): Query<crate::modules::i18n::SaveQuery>,
     Json(c): Json<CategoryInput>,
 ) -> AppResult<Json<Value>> {
-    update_in(&state, &staff, id, c, Scope::Shop).await
+    update_in(&state, &staff, id, c, Scope::Shop, &q.locales()).await
 }
 
 pub async fn update_in(
@@ -650,8 +664,9 @@ pub async fn update_in(
     id: Uuid,
     c: CategoryInput,
     scope: Scope,
+    unpublish: &[String],
 ) -> AppResult<Json<Value>> {
-    save(state, staff, Some(id), c, scope).await?;
+    save(state, staff, Some(id), c, scope, unpublish).await?;
     let mut conn = state.db.acquire().await?;
     Ok(Json(detail_json(state, &mut conn, id, scope).await?))
 }
@@ -1282,6 +1297,7 @@ pub async fn create_suggested_in(
                 ..CategoryInput::default()
             },
             scope,
+            &[],
         )
         .await?;
         created += 1;

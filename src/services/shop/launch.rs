@@ -181,6 +181,7 @@ pub async fn install_legal_pages(
             PublishRequest {
                 publish_at: None,
                 note: Some("Mouzoun legal template".into()),
+                locales: None,
             },
         )
         .await
@@ -465,6 +466,7 @@ pub async fn remove_legal_page_notes(
             PublishRequest {
                 publish_at: None,
                 note: Some("Reviewer notes removed".into()),
+                locales: None,
             },
         )
         .await

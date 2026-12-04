@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE locales SET is_public = true, launched_at = now(), launched_by = $2 WHERE code = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "82c8ad19abab49c61e0b30fe78c722613bf3494a90fb2202cba81bf96ed57b5d"
+}

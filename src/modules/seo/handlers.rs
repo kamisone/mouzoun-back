@@ -88,10 +88,10 @@ pub async fn sitemap_index(State(state): State<AppState>) -> AppResult<Response>
 
 pub async fn sitemap_file(
     State(state): State<AppState>,
-    Path(file): Path<String>,
+    Path((locale, file)): Path<(String, String)>,
 ) -> AppResult<Response> {
     let (name, page) = sitemap::parse_name(&file).ok_or(AppError::NotFound)?;
-    Ok(xml(sitemap::file(&state, name, page)
+    Ok(xml(sitemap::file(&state, &locale, name, page)
         .await?
         .ok_or(AppError::NotFound)?))
 }

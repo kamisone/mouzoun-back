@@ -8,7 +8,7 @@
 use axum::{
     Json,
     body::Bytes,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
 };
 use serde_json::Value;
@@ -50,9 +50,10 @@ pub async fn update(
     State(state): State<AppState>,
     staff: Staff,
     Path(id): Path<Uuid>,
+    Query(q): Query<crate::modules::i18n::SaveQuery>,
     Json(body): Json<CategoryInput>,
 ) -> AppResult<Json<Value>> {
-    c::update_in(&state, &staff, id, body, SCOPE).await
+    c::update_in(&state, &staff, id, body, SCOPE, &q.locales()).await
 }
 
 pub async fn save_tree(

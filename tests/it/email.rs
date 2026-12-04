@@ -705,3 +705,79 @@ async fn an_activity_booked_alone_gets_its_emails(db: PgPool) {
         assert!(!email.html.contains("None"), "{}", email.subject);
     }
 }
+
+/// es and de are strict languages: an email goes out in the booking's language when its template
+/// is translated, otherwise in the language's fallback (`fallback_code`: de → en), whole, with
+/// the wanted language kept in the email log. Dates and amounts follow the language used.
+#[sqlx::test(migrations = "./migrations")]
+async fn emails_follow_the_booking_language_then_its_fallback_never_mixed(db: PgPool) {
+    let sender = Arc::new(RecordingSender::default());
+    let registry = registry(&db, &mailer(&db, &sender));
+    // A Spanish booking confirmation (the owner's text; the seed's French layout reused).
+    sqlx::query(
+        "INSERT INTO email_template_translations (email_template_id, locale, subject, body_html, body_text)
+         SELECT email_template_id, 'es', 'Tu estancia está confirmada', body_html, body_text
+         FROM email_template_translations WHERE locale = 'fr'
+           AND email_template_id = (SELECT id FROM email_templates WHERE code = 'booking_confirmation')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let b = booked(&db, "es", "ana@example.com", None).await;
+    booking::confirm_booking(&db, b, None, now()).await.unwrap();
+    drain(&db, &registry).await;
+    let es = &sender.sent()[0];
+    assert!(
+        es.subject.starts_with("Tu estancia está confirmada"),
+        "{}",
+        es.subject
+    );
+    assert!(es.html.contains(r#"lang="es""#));
+    assert!(
+        es.html.contains("de enero de 2027"),
+        "Spanish dates: {}",
+        es.html
+    );
+    let (locale, requested): (String, Option<String>) = sqlx::query_as(
+        "SELECT locale, requested_locale FROM email_log WHERE to_email = 'ana@example.com'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!((locale.as_str(), requested), ("es", None));
+
+    // No German template: the English one, whole; the log says German was wanted.
+    let b = booked(&db, "de", "jonas@example.com", None).await;
+    booking::confirm_booking(&db, b, None, now()).await.unwrap();
+    drain(&db, &registry).await;
+    let de = &sender.sent()[1];
+    assert!(de.html.contains(r#"lang="en""#), "sent in English");
+    assert!(
+        de.html.contains("January 2027")
+            && !de.html.contains("Januar 2027")
+            && !de.html.contains("janvier"),
+        "never mixed"
+    );
+    let (locale, requested): (String, Option<String>) = sqlx::query_as(
+        "SELECT locale, requested_locale FROM email_log WHERE to_email = 'jonas@example.com'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!((locale.as_str(), requested.as_deref()), ("en", Some("de")));
+
+    // An empty translation counts as missing.
+    sqlx::query(
+        "INSERT INTO email_template_translations (email_template_id, locale, subject, body_html, body_text)
+         SELECT id, 'de', '', '', '' FROM email_templates WHERE code = 'booking_confirmation'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let t = templates::load(&db, "booking_confirmation", "de")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((t.locale.as_str(), t.requested.as_str()), ("en", "de"));
+}

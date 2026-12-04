@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.ingredients AS d_ingredients, d.storage_instructions AS d_storage, d.usage_tips AS d_tips,\n                  d.origin_story AS d_origin, d.producer_name AS d_producer, d.legal_notice AS d_legal,\n                  t.ingredients AS t_ingredients, t.storage_instructions AS t_storage, t.usage_tips AS t_tips,\n                  t.origin_story AS t_origin, t.producer_name AS t_producer, t.legal_notice AS t_legal\n           FROM shop_products sp\n           LEFT JOIN shop_product_translations d ON d.product_id = sp.product_id AND d.locale = $3\n           LEFT JOIN shop_product_translations t ON t.product_id = sp.product_id AND t.locale = $2\n           WHERE sp.product_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "d_ingredients",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "d_storage",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "d_tips",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "d_origin",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "d_producer",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "d_legal",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "t_ingredients",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "t_storage",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "t_tips",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "t_origin",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "t_producer",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "t_legal",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "97a3abebb8167cd78dd823ffb86751bc70890773c6e310b5ae85582b41abe71e"
+}

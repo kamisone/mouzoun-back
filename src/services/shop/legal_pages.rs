@@ -329,6 +329,28 @@ pub const COOKIES: &[CookieDecl] = &[
         ("1 an", "1 year", "سنة واحدة")
     ),
     c!(
+        "mz-locale-preview",
+        Cookie,
+        Necessary,
+        (
+            "Aperçu d'une langue pas encore publiée (lien de relecture)",
+            "Preview of a language not published yet (review link)",
+            "معاينة لغة غير منشورة بعد (رابط المراجعة)"
+        ),
+        ("14 jours", "14 days", "14 يوماً")
+    ),
+    c!(
+        "mz-admin-show-source",
+        Local,
+        Preferences,
+        (
+            "Afficher le texte français pendant la traduction (administration)",
+            "Show the French text while translating (administration)",
+            "إظهار النص الفرنسي أثناء الترجمة (الإدارة)"
+        ),
+        KEPT
+    ),
+    c!(
         "mz-admin-locale",
         Cookie,
         Necessary,

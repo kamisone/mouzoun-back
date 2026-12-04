@@ -57,7 +57,7 @@ async fn lock_page(conn: &mut PgConnection, id: Uuid) -> AppResult<PageRow> {
     .ok_or(AppError::NotFound)
 }
 
-async fn read_page(conn: &mut PgConnection, id: Uuid) -> AppResult<PageRow> {
+pub(crate) async fn read_page(conn: &mut PgConnection, id: Uuid) -> AppResult<PageRow> {
     sqlx::query_as!(
         PageRow,
         "SELECT id, page_type, status, cover_media_id, draft_version, has_unpublished_changes
@@ -877,7 +877,7 @@ pub fn snapshot_of(
 }
 
 /// The current draft as a snapshot, plus its validation errors (shared sections inlined).
-async fn draft_snapshot(
+pub(crate) async fn draft_snapshot(
     conn: &mut PgConnection,
     reg: &SectionRegistry,
     page: &PageRow,
@@ -932,6 +932,69 @@ pub async fn draft_preview_snapshot(
 pub struct PublishRequest {
     pub publish_at: Option<DateTime<Utc>>,
     pub note: Option<String>,
+    /// Strict locales (es, de) this revision is live in. Absent: the ones the published revision
+    /// is live in (each must still be complete). Fallback locales are always live with the page.
+    #[serde(default)]
+    pub locales: Option<Vec<String>>,
+}
+
+/// The strict locales a new revision goes live in, each complete in `snapshot`
+/// (`translation_incomplete` with the missing fields per locale otherwise).
+async fn strict_locales_of(
+    conn: &mut PgConnection,
+    reg: &SectionRegistry,
+    page_id: Uuid,
+    snapshot: &Snapshot,
+    asked: Option<&[String]>,
+) -> AppResult<(Vec<String>, Vec<String>)> {
+    let ls = crate::modules::i18n::locales::Locales::load(conn).await?;
+    let previous: Vec<String> = sqlx::query_scalar!(
+        r#"SELECT COALESCE(locales, '{}') AS "l!" FROM page_revisions WHERE page_id = $1 AND status = 'published'"#,
+        page_id
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    .unwrap_or_default();
+    let wanted: Vec<String> = asked.map_or_else(|| previous.clone(), <[String]>::to_vec);
+    if let Some(bad) = wanted
+        .iter()
+        .find(|l| !ls.strict_active().any(|x| &x.code == *l))
+    {
+        return Err(AppError::domain(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "not_strict_locale",
+            format!("`{bad}` is not a language with its own publication"),
+        ));
+    }
+    let mut broken = vec![];
+    for l in &wanted {
+        let c = crate::modules::i18n::completeness::snapshot_completeness(
+            conn,
+            reg,
+            snapshot,
+            l,
+            ls.default_code(),
+        )
+        .await?;
+        if !c.complete {
+            broken.push(
+                json!({ "locale": l, "missing": c.missing, "was_live": previous.contains(l) }),
+            );
+        }
+    }
+    if !broken.is_empty() {
+        return Err(AppError::domain(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "translation_incomplete",
+            "some languages are incomplete: complete them or publish without them",
+        )
+        .with_details(json!({ "locales": broken })));
+    }
+    let dropped = previous
+        .into_iter()
+        .filter(|l| !wanted.contains(l))
+        .collect();
+    Ok((wanted, dropped))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -965,6 +1028,8 @@ pub async fn publish(
     if page.page_type == "legal" {
         legal_checks(&snapshot)?;
     }
+    let (live_locales, dropped) =
+        strict_locales_of(&mut tx, reg, page_id, &snapshot, req.locales.as_deref()).await?;
     let number = next_revision_number(&mut tx, page_id).await?;
     let scheduled = req.publish_at.filter(|at| *at > now);
     let note = req.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
@@ -972,9 +1037,9 @@ pub async fn publish(
     let snapshot = serde_json::to_value(&snapshot).map_err(anyhow::Error::from)?;
     if let Some(at) = scheduled {
         sqlx::query!(
-            "INSERT INTO page_revisions (id, page_id, revision_number, status, snapshot, publish_at, note, created_by)
-             VALUES ($1, $2, $3, 'scheduled', $4, $5, $6, $7)",
-            id, page_id, number, snapshot, at, note, user
+            "INSERT INTO page_revisions (id, page_id, revision_number, status, snapshot, publish_at, note, created_by, locales)
+             VALUES ($1, $2, $3, 'scheduled', $4, $5, $6, $7, $8)",
+            id, page_id, number, snapshot, at, note, user, &live_locales
         )
         .execute(&mut *tx)
         .await?;
@@ -988,15 +1053,19 @@ pub async fn publish(
         )
         .await?;
     } else {
+        let before = seo::snapshot(&mut tx, PAGE, page_id).await?;
         go_live(&mut tx, page_id, now).await?;
         sqlx::query!(
             "INSERT INTO page_revisions (id, page_id, revision_number, status, snapshot, published_at, published_by,
-                                         note, created_by)
-             VALUES ($1, $2, $3, 'published', $4, $5, $6, $7, $6)",
-            id, page_id, number, snapshot, now, user, note
+                                         note, created_by, locales)
+             VALUES ($1, $2, $3, 'published', $4, $5, $6, $7, $6, $8)",
+            id, page_id, number, snapshot, now, user, note, &live_locales
         )
         .execute(&mut *tx)
         .await?;
+        crate::modules::i18n::publish::sync_page_translations(&mut tx, page_id).await?;
+        crate::modules::i18n::publish::mark_published_reviewed(&mut tx, page_id).await?;
+        dropped_locales(&mut tx, actor, page_id, before.as_ref(), &dropped).await?;
         audit::record(
             &mut tx,
             actor,
@@ -1016,6 +1085,42 @@ pub async fn publish(
     let summary = revision_summary(&mut tx, id).await?;
     tx.commit().await?;
     Ok(summary)
+}
+
+/// Strict locales a new revision leaves out: audit, and an inactive redirect from their URL to the
+/// page in the default locale (as a per-locale unpublish does).
+async fn dropped_locales(
+    conn: &mut PgConnection,
+    actor: &Actor,
+    page_id: Uuid,
+    before: Option<&seo::Before>,
+    dropped: &[String],
+) -> AppResult<()> {
+    if dropped.is_empty() {
+        return Ok(());
+    }
+    let default: String = sqlx::query_scalar!("SELECT code FROM locales WHERE is_default")
+        .fetch_one(&mut *conn)
+        .await?;
+    for l in dropped {
+        if let Some(b) = before
+            && let (Some(from), Some(to)) = (b.paths.get(l), b.paths.get(&default))
+        {
+            let paths = BTreeMap::from([(l.clone(), from.clone())]);
+            let targets = BTreeMap::from([(l.clone(), to.clone())]);
+            seo::record_removal(conn, PAGE, page_id, &paths, &targets, false).await?;
+        }
+        audit::record(
+            conn,
+            actor,
+            "page.locale_unpublished",
+            "page",
+            &page_id.to_string(),
+            json!({ "locale": l }),
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// Gap-free per page: the counter lives on the page row, locked by the caller.
@@ -1088,6 +1193,8 @@ pub async fn promote_due(db: &PgPool, now: DateTime<Utc>) -> anyhow::Result<usiz
         )
         .execute(&mut *tx)
         .await?;
+        crate::modules::i18n::publish::sync_page_translations(&mut tx, rev.page_id).await?;
+        crate::modules::i18n::publish::mark_published_reviewed(&mut tx, rev.page_id).await?;
         audit::record(
             &mut tx,
             &Actor::system(),

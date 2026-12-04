@@ -93,7 +93,7 @@ pub async fn config(
         r#"SELECT s.id, COALESCE(t.name, d.name, s.code::text) AS "name!", COALESCE(t.pickup_instructions, d.pickup_instructions) AS instructions
            FROM stock_locations s
            LEFT JOIN stock_location_translations t ON t.location_id = s.id AND t.locale = $1
-           LEFT JOIN stock_location_translations d ON d.location_id = s.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN stock_location_translations d ON d.location_id = s.id AND d.locale = content_fallback($1)
            WHERE s.is_active AND s.is_pickup_point ORDER BY s.sort_order"#,
         locale.as_str()
     )
@@ -114,20 +114,43 @@ pub async fn config(
     .await?
     .map(|e| json!({ "legal_name": e.legal_name, "legal_form": e.legal_form, "siren": e.siren,
                      "address": crate::services::shop::invoices::address_line(&e.address) }));
-    // Legal pages: path in the request's language (default language as fallback).
+    // Legal pages: path in the request's language when the page is live in it, else along the
+    // language's `fallback_code` chain (es, de → en, then fr: legal pages are not translated in
+    // every language), never a strict language's unpublished translation. `legal_pages_locale`
+    // says which language each link is in (the footer marks the ones in another language).
+    let ls = crate::modules::i18n::locales::Locales::load(&mut conn).await?;
+    let chain = ls.non_content_chain(locale.as_str());
     let mut legal_pages = serde_json::Map::new();
+    let mut legal_pages_locale = serde_json::Map::new();
     for (key, page) in &s.legal_pages {
-        let slug = sqlx::query_scalar!(
-            "SELECT t.slug FROM pages p JOIN page_translations t ON t.page_id = p.id
-             WHERE p.id = $1 AND p.status = 'published' AND p.deleted_at IS NULL
-             ORDER BY (t.locale = $2) DESC, (t.locale = (SELECT code FROM locales WHERE is_default)) DESC LIMIT 1",
-            page,
-            locale.as_str()
+        let rows = sqlx::query!(
+            r#"SELECT t.locale, t.slug FROM pages p JOIN page_translations t ON t.page_id = p.id
+               JOIN locales l ON l.code = t.locale
+               WHERE p.id = $1 AND p.status = 'published' AND p.deleted_at IS NULL AND l.is_public
+                 AND (l.publish_mode = 'fallback' OR EXISTS (
+                      SELECT 1 FROM page_revisions r WHERE r.page_id = p.id AND r.status = 'published'
+                        AND t.locale = ANY (COALESCE(r.locales, '{}'))))"#,
+            page
         )
-        .fetch_optional(&mut *conn)
+        .fetch_all(&mut *conn)
         .await?;
-        if let Some(slug) = slug {
+        // A fallback language (en, ar) keeps the old rule: its own slug, else the default
+        // language's, under its own prefix.
+        let found = if ls.is_strict(locale.as_str()) {
+            chain.iter().find_map(|c| {
+                rows.iter()
+                    .find(|r| &r.locale == c)
+                    .map(|r| (c.as_str(), &r.slug))
+            })
+        } else {
+            rows.iter()
+                .find(|r| r.locale == locale.as_str())
+                .or_else(|| rows.iter().find(|r| r.locale == ls.default_code()))
+                .map(|r| (locale.as_str(), &r.slug))
+        };
+        if let Some((l, slug)) = found {
             legal_pages.insert(key.clone(), json!(slug));
+            legal_pages_locale.insert(key.clone(), json!(l));
         }
     }
     Ok(Json(json!({
@@ -136,6 +159,7 @@ pub async fn config(
         "terms_revision_id": terms_revision,
         "seller": seller,
         "legal_pages": legal_pages,
+        "legal_pages_locale": legal_pages_locale,
         "consumer_mediator": s.consumer_mediator,
         "refund_deadline_days": s.refund_deadline_days,
         "legal_guarantee_years": s.legal_guarantee_years,
@@ -259,13 +283,15 @@ pub async fn categories(
            SELECT c.id, c.parent_id, c.icon, COALESCE(t.name, d.name) AS "name!", COALESCE(t.slug, d.slug) AS "slug!",
                   COALESCE(t.description, d.description) AS description, m.object_key AS "image_key?",
                   COALESCE(t.seo_title, d.seo_title) AS seo_title, COALESCE(t.seo_description, d.seo_description) AS seo_description,
-                  (SELECT jsonb_object_agg(locale, slug) FROM category_translations WHERE category_id = c.id) AS slugs,
+                  (SELECT jsonb_object_agg(ct.locale, ct.slug) FROM category_translations ct JOIN locales l ON l.code = ct.locale
+                   WHERE ct.category_id = c.id AND l.is_public AND (l.publish_mode = 'fallback' OR ct.published_at IS NOT NULL)) AS slugs,
                   v.in_menu AS "in_menu!", v.depth AS "depth!", COALESCE(n.n, 0) AS "product_count!"
            FROM vis v JOIN categories c ON c.id = v.id
            LEFT JOIN counts n ON n.id = c.id
            LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = $1
-           LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = content_fallback($1)
            LEFT JOIN media_assets m ON m.id = c.cover_media_id AND m.deleted_at IS NULL
+           WHERE NOT locale_is_strict($1) OR t.published_at IS NOT NULL
            ORDER BY c.sort_order, 4"#,
         locale.as_str()
     )
@@ -309,6 +335,29 @@ pub async fn category(
     .await?;
     // Old addresses are answered by the site-wide redirect layer before this page renders.
     let found = found.ok_or(AppError::NotFound)?;
+    // Strict locales (es, de): the category exists there once published in that language, and
+    // its texts never come from another language.
+    let strict = crate::modules::i18n::locales::Locales::load(&mut conn)
+        .await?
+        .is_strict(locale);
+    if strict {
+        let live = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM category_translations WHERE category_id = $1 AND locale = $2
+                              AND published_at IS NOT NULL) AS "x!""#,
+            found.id,
+            locale
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        if !live {
+            return Err(AppError::NotFound);
+        }
+    }
+    let fill = if strict {
+        locale.to_string()
+    } else {
+        default_locale.clone()
+    };
     let visible: Option<(Vec<Uuid>, bool)> = sqlx::query!(
         r#"SELECT path AS "path!", in_menu AS "in_menu!" FROM shop_visible_categories() WHERE id = $1"#,
         found.id
@@ -342,7 +391,9 @@ pub async fn category(
         r#"SELECT c.id, c.icon, c.default_sort, COALESCE(t.name, d.name) AS "name!", COALESCE(t.slug, d.slug) AS "slug!",
                   COALESCE(t.description, d.description) AS description,
                   COALESCE(t.seo_title, d.seo_title) AS seo_title, COALESCE(t.seo_description, d.seo_description) AS seo_description,
-                  (SELECT jsonb_object_agg(locale, slug) FROM category_translations WHERE category_id = c.id) AS "slugs!",
+                  COALESCE((SELECT jsonb_object_agg(ct.locale, ct.slug) FROM category_translations ct JOIN locales l ON l.code = ct.locale
+                            WHERE ct.category_id = c.id AND l.is_public AND (l.publish_mode = 'fallback' OR ct.published_at IS NOT NULL)),
+                           '{}') AS "slugs!",
                   c.cover_media_id
            FROM categories c
            LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = $2
@@ -350,7 +401,7 @@ pub async fn category(
            WHERE c.id = $1"#,
         found.id,
         locale,
-        default_locale
+        fill
     )
     .fetch_one(&mut *conn)
     .await?;
@@ -359,10 +410,11 @@ pub async fn category(
            FROM unnest($1::uuid[]) WITH ORDINALITY AS u(id, n) JOIN categories c ON c.id = u.id
            LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = $2
            LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = $3
+           WHERE t.published_at IS NOT NULL OR NOT locale_is_strict($2)
            ORDER BY u.n"#,
         &path,
         locale,
-        default_locale
+        fill
     )
     .fetch_all(&mut *conn)
     .await?;
@@ -375,10 +427,11 @@ pub async fn category(
            FROM vis v JOIN categories c ON c.id = v.id
            LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = $2
            LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = $3
-           WHERE v.parent_id = $1 AND v.in_menu ORDER BY c.sort_order, 2"#,
+           WHERE v.parent_id = $1 AND v.in_menu AND (t.published_at IS NOT NULL OR NOT locale_is_strict($2))
+           ORDER BY c.sort_order, 2"#,
         found.id,
         locale,
-        default_locale
+        fill
     )
     .fetch_all(&mut *conn)
     .await?;
@@ -401,6 +454,7 @@ pub async fn category(
                 locale,
                 default: &default_locale,
                 all: &all,
+                strict,
             };
             crate::modules::pages::public::media_views(&state, &[m], &lang)
                 .await?

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE page_translations SET reviewed_at = now() WHERE page_id = $1 AND locale = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "113bf31b1190407dd4951bcf5a8a318d5cbe315f95399adf7ebf60adc33697a5"
+}

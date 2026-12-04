@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO faq_translations (faq_id, locale, question, answer)\n             SELECT f.id, $2, $3 || ' ?', $4 FROM faqs f WHERE f.product_id = $1 AND f.is_published ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "356c3b0e96cabdf2794cb078ff338606af222d4e7320aad1cffa2bbf23d89915"
+}

@@ -40,7 +40,7 @@ pub fn public_routes() -> Router<AppState> {
         .route("/seo/redirects/map", get(handlers::redirects_map))
         .route("/seo/hits", post(handlers::hits))
         .route("/seo/sitemap.xml", get(handlers::sitemap_index))
-        .route("/seo/sitemaps/{file}", get(handlers::sitemap_file))
+        .route("/seo/sitemaps/{locale}/{file}", get(handlers::sitemap_file))
         .route("/seo/head", get(handlers::head))
         .route("/seo/robots", get(handlers::robots))
 }
@@ -148,7 +148,7 @@ impl SeoCacheHandler {
                 _ => Some(vec![]),
             },
             // Locales, shop status: everything.
-            types::SETTINGS_UPDATED => None,
+            types::SETTINGS_UPDATED | types::LOCALES_CHANGED => None,
             _ => Some(vec![]),
         })
     }
@@ -167,6 +167,7 @@ impl OutboxHandler for SeoCacheHandler {
             types::PAGE_UPDATED,
             types::CONTENT_CHANGED,
             types::SETTINGS_UPDATED,
+            types::LOCALES_CHANGED,
         ]
     }
 

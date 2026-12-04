@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.icon, c.default_sort, COALESCE(t.name, d.name) AS \"name!\", COALESCE(t.slug, d.slug) AS \"slug!\",\n                  COALESCE(t.description, d.description) AS description,\n                  COALESCE(t.seo_title, d.seo_title) AS seo_title, COALESCE(t.seo_description, d.seo_description) AS seo_description,\n                  COALESCE((SELECT jsonb_object_agg(ct.locale, ct.slug) FROM category_translations ct JOIN locales l ON l.code = ct.locale\n                            WHERE ct.category_id = c.id AND l.is_public AND (l.publish_mode = 'fallback' OR ct.published_at IS NOT NULL)),\n                           '{}') AS \"slugs!\",\n                  c.cover_media_id\n           FROM categories c\n           LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = $2\n           LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = $3\n           WHERE c.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "icon",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "default_sort",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "slug!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "seo_title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "seo_description",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "slugs!",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 9,
+        "name": "cover_media_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "4d96598b63e1ceb941f4d61e1f1f9cd8b247b4ba7f3b32041c415aa3e3d12b41"
+}

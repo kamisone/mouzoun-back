@@ -1,0 +1,92 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT code, name, native_name, is_rtl, is_default, is_active, is_public,\n                      publish_mode = 'strict' AS \"strict!\", fallback_code, hreflang, intl_locale,\n                      sort_order, launched_at\n               FROM locales ORDER BY is_default DESC, sort_order, code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "native_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "is_rtl",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "is_default",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "is_active",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "is_public",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "strict!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 8,
+        "name": "fallback_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "hreflang",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "intl_locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "sort_order",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 12,
+        "name": "launched_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      true,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "e6b87bbef134701f5daff4dbe048120f65d8046b26e7faf8ffb758e427c95d4b"
+}

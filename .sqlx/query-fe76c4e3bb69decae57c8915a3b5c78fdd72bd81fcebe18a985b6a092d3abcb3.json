@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE page_revisions SET locales = array(SELECT DISTINCT unnest(COALESCE(locales, '{}') || ARRAY[$2]))\n                 WHERE page_id = $1 AND status = 'published'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe76c4e3bb69decae57c8915a3b5c78fdd72bd81fcebe18a985b6a092d3abcb3"
+}

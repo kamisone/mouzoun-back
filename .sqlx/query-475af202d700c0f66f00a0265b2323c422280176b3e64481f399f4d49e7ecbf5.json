@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE locales SET is_active = true WHERE code IN ('es', 'de')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "475af202d700c0f66f00a0265b2323c422280176b3e64481f399f4d49e7ecbf5"
+}

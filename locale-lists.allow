@@ -1,0 +1,8 @@
+# Files allowed to name languages as a fixed list (`"fr", "en", "ar"`, `fr|en|ar`...): seeds,
+# tests and reference data. Everything else reads the `locales` table (back/docs/i18n/README.md).
+# Checked by tests/it/locale_lists.rs. One path per line, then the reason.
+src/bin/seed_dev/	development seed data
+src/modules/shop/admin/categories.rs	suggested shop categories: seeded reference names in fr, en, ar
+src/services/shop/launch.rs	placeholder shipping rates: seeded reference names in fr, en, ar
+src/services/shop/legal_pages.rs	unit test over the legal templates shipped in fr, en, ar
+src/modules/i18n/locales.rs	unit test sample locales

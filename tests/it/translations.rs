@@ -71,13 +71,7 @@ async fn generate_fills_every_other_locale_from_french(db: PgPool) {
         out["result"].get("fr").is_none(),
         "the source locale is not a target"
     );
-    assert!(
-        calls
-            .lock()
-            .unwrap()
-            .iter()
-            .all(|(tl, _)| tl == "en" || tl == "ar")
-    );
+    assert!(calls.lock().unwrap().iter().all(|(tl, _)| tl != "fr"));
 
     // HTML: block by block, inline tags as numeric tokens.
     let (status, out) = app

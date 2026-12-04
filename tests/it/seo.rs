@@ -614,7 +614,7 @@ async fn indexability_gives_one_reason_per_rule(db: PgPool) {
         reason(&app, "/boutique/vide").await.as_deref(),
         Some("shop_closed")
     );
-    sqlx::query("UPDATE locales SET is_active = false WHERE code = 'en'")
+    sqlx::query("UPDATE locales SET is_public = false WHERE code = 'en'")
         .execute(&db)
         .await
         .unwrap();
@@ -635,7 +635,7 @@ async fn indexability_gives_one_reason_per_rule(db: PgPool) {
         routes::Indexability::NotIndexable("locale_inactive")
     );
     // The head tags say the same.
-    sqlx::query("UPDATE locales SET is_active = true WHERE code = 'en'")
+    sqlx::query("UPDATE locales SET is_public = true WHERE code = 'en'")
         .execute(&db)
         .await
         .unwrap();
@@ -664,10 +664,20 @@ async fn sitemaps_list_indexable_versions_with_hreflang_lastmod_and_images(db: P
         .unwrap();
     let _ = (both, fr_only);
     let (status, _, _) = app
-        .send(Method::GET, "/v1/seo/sitemaps/pages.xml", None, &[])
+        .send(Method::GET, "/v1/seo/sitemaps/fr/pages.xml", None, &[])
         .await;
     assert_eq!(status, StatusCode::OK);
-    let xml = sitemap_text(&app, "/v1/seo/sitemaps/pages.xml").await;
+    // One file per language: the French versions here, the English ones in en/pages.xml.
+    let xml = sitemap_text(&app, "/v1/seo/sitemaps/fr/pages.xml").await;
+    let en = sitemap_text(&app, "/v1/seo/sitemaps/en/pages.xml").await;
+    assert!(
+        en.contains("/en/visit</loc>") && !en.contains("/visite</loc>"),
+        "{en}"
+    );
+    assert!(
+        !xml.contains("/en/visit</loc>"),
+        "a URL is in one file only"
+    );
     // One <url> per indexable version; alternates only to indexable versions; x-default = fr.
     assert!(xml.contains("<loc>https://"), "{xml}");
     let block = |loc: &str| {
@@ -691,18 +701,20 @@ async fn sitemaps_list_indexable_versions_with_hreflang_lastmod_and_images(db: P
         !seule.contains("hreflang=\"en\"") && !seule.contains("hreflang=\"ar\""),
         "{seule}"
     );
-    assert!(!xml.contains("/en/hidden"), "noindex versions stay out");
+    assert!(!en.contains("/en/hidden"), "noindex versions stay out");
     assert!(xml.contains("/cachee</loc>"));
     // Listing pages are in pages.xml; the index lists only non-empty files.
     assert!(xml.contains("/activities</loc>"));
     let index = sitemap_text(&app, "/v1/seo/sitemap.xml").await;
     assert!(
-        index.contains("/sitemaps/pages.xml") && !index.contains("/sitemaps/posts.xml"),
+        index.contains("/sitemaps/fr/pages.xml")
+            && index.contains("/sitemaps/en/pages.xml")
+            && !index.contains("/sitemaps/fr/posts.xml"),
         "{index}"
     );
     // Unknown files: 404.
     let (status, _, _) = app
-        .send(Method::GET, "/v1/seo/sitemaps/secrets.xml", None, &[])
+        .send(Method::GET, "/v1/seo/sitemaps/fr/secrets.xml", None, &[])
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     validate_schema(&index, "sitemapindex");

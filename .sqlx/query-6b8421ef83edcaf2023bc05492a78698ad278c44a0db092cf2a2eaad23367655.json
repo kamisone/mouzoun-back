@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.id, ot.name AS \"name?\",\n                      (SELECT count(*) FROM product_option_values v WHERE v.option_id = o.id\n                         AND NOT EXISTS (SELECT 1 FROM product_option_value_translations vt\n                                         WHERE vt.option_value_id = v.id AND vt.locale = $2 AND btrim(vt.label) <> '')) AS \"values_missing!\"\n               FROM product_options o\n               LEFT JOIN product_option_translations ot ON ot.option_id = o.id AND ot.locale = $2\n               WHERE o.product_id = $1 AND o.attribute_id IS NULL ORDER BY o.sort_order, o.code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "values_missing!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "6b8421ef83edcaf2023bc05492a78698ad278c44a0db092cf2a2eaad23367655"
+}

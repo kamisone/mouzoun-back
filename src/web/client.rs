@@ -100,8 +100,30 @@ impl FromRequestParts<AppState> for RequestLocale {
             .get(header::ACCEPT_LANGUAGE)
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
+        // Public languages only: a language being prepared (not public yet) is never served by
+        // accident (`?locale=de` falls back to negotiation). A valid page-builder preview token
+        // (`?preview=`) opens the languages editable in the admin.
+        let preview = parts.uri.query().and_then(|q| {
+            q.split('&')
+                .find_map(|kv| kv.strip_prefix("preview="))
+                .map(str::to_string)
+        });
+        let previewing = match preview {
+            Some(token) => crate::modules::pages::service::preview_grant(&state.cache, &token)
+                .await
+                .is_some(),
+            None => false,
+        };
+        // A language preview link (`X-Locale-Preview`) opens its one language.
+        let preview_locale = match header_str(parts, crate::modules::i18n::preview::HEADER) {
+            Some(token) => crate::modules::i18n::preview::locale_of(&state.db, &token).await?,
+            None => None,
+        };
         let rows = sqlx::query!(
-            "SELECT code, is_default FROM locales WHERE is_active ORDER BY sort_order"
+            "SELECT code, is_default FROM locales
+             WHERE (is_public OR ($1 AND is_active) OR (is_active AND code = $2)) ORDER BY sort_order",
+            previewing,
+            preview_locale
         )
         .fetch_all(&state.db)
         .await?;
@@ -119,4 +141,14 @@ impl FromRequestParts<AppState> for RequestLocale {
             &default,
         )))
     }
+}
+
+fn header_str(parts: &Parts, name: &str) -> Option<String> {
+    parts
+        .headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
 }

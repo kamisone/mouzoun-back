@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.kind, COALESCE(t.slug, d.slug) AS \"slug?\"\n               FROM products p\n               LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $2\n               LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = $3\n               WHERE p.id = ANY($1) AND p.status = 'published' AND p.deleted_at IS NULL\n                 AND (NOT locale_is_strict($2) OR t.published_at IS NOT NULL)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "slug?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "9c605e58b0b58a3087e12941f8bd84729a7816c921cb1c48c67861ff8fa52249"
+}

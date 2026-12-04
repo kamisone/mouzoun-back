@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.kind::text AS \"kind!\", p.status = 'published' AS \"live!\", p.updated_at,\n                  COALESCE(t.name, '') AS \"name!\"\n           FROM products p LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $1\n           WHERE p.deleted_at IS NULL AND p.status <> 'archived'\n           ORDER BY p.kind, t.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "live!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "name!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "a853df7b36a514f499478134e1ae4d497f979c31a021160b63419c705ba29f67"
+}

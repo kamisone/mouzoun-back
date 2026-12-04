@@ -1212,3 +1212,51 @@ async fn a_gift_box_split_saved_from_the_editor_keeps_splitting_the_vat(db: PgPo
         .collect();
     assert_eq!(rates, vec!["20", "5.5"], "{cart}");
 }
+
+/// Legal pages exist in fr and en: a strict language without its own version (es) links to its
+/// `fallback_code` language's (en), and says so; fr and en keep their own.
+#[sqlx::test(migrations = "./migrations")]
+async fn legal_links_in_a_strict_language_lead_to_its_fallback_language(db: PgPool) {
+    let app = TestApp::new(db.clone()).await;
+    install_pages(&app).await;
+    sqlx::query("UPDATE locales SET is_public = true WHERE code = 'es'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let config = |locale: &'static str| {
+        let app = &app;
+        async move {
+            let (st, body) = app
+                .request(
+                    Method::GET,
+                    &format!("/v1/shop/config?locale={locale}"),
+                    None,
+                    None,
+                )
+                .await;
+            assert_eq!(st, StatusCode::OK, "{body}");
+            body
+        }
+    };
+    let es = config("es").await;
+    let en = config("en").await;
+    let fr = config("fr").await;
+    assert!(!es["legal_pages"].as_object().unwrap().is_empty(), "{es}");
+    assert_eq!(es["legal_pages"], en["legal_pages"], "the English slugs");
+    assert!(
+        es["legal_pages_locale"]
+            .as_object()
+            .unwrap()
+            .values()
+            .all(|l| l == "en"),
+        "{es}"
+    );
+    assert!(
+        fr["legal_pages_locale"]
+            .as_object()
+            .unwrap()
+            .values()
+            .all(|l| l == "fr")
+    );
+    assert_eq!(fr["legal_pages"]["withdrawal"], "droit-de-retractation");
+}

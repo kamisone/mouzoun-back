@@ -113,8 +113,11 @@ Handler: `SeoCacheHandler` (outbox worker). Files are rebuilt lazily on the next
 ## Sitemaps
 
 Built by the API from the registry, served by Nuxt server routes as is:
-`/sitemap.xml` (index of the non-empty files) and `/sitemaps/{file}.xml`, split past 10,000 URLs
-(`activities-2.xml`…). One `<url>` per indexable language version, with `xhtml:link
+`/sitemap.xml` (index of the non-empty files) and one file per public language and type,
+`/sitemaps/{locale}/{file}.xml` (`fr/pages.xml`, `es/activities.xml`), split past 10,000 URLs
+(`fr/activities-2.xml`…), so Search Console reads each language apart and a URL is in one file
+only; the former `/sitemaps/{file}.xml` addresses answer 301 to the index (docs/i18n). Each
+`<url>` is one indexable language version, with `xhtml:link
 rel="alternate"` to every indexable version and `x-default` (default language); `<lastmod>` = the
 latest content or translation change (publish date for pages), never the build time; no
 `priority` / `changefreq`; up to 11 public images (`image:image`, cover then gallery). Absolute

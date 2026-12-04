@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO email_template_translations (email_template_id, locale, subject, body_html, body_text)\n         SELECT t.email_template_id, 'es',\n                CASE e.code WHEN 'booking_confirmation' THEN '[seed] Tu estancia está confirmada' ELSE '[seed] ' || t.subject END,\n                '<p>[seed] Plantilla de ejemplo, por traducir por el propietario.</p>' || t.body_html, ''\n         FROM email_template_translations t JOIN email_templates e ON e.id = t.email_template_id\n         WHERE t.locale = 'fr' AND e.code NOT LIKE 'staff\\_%'\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "6ee2c14920e1c17cad01098b41e71bc4258ff891024f08aa831176bdca419353"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE page_translations t\n         SET published_at = CASE\n                 WHEN r.page_id IS NULL THEN NULL\n                 WHEN l.publish_mode = 'fallback' OR t.locale = ANY (COALESCE(r.locales, '{}'))\n                     THEN COALESCE(t.published_at, now())\n                 ELSE NULL END,\n             reviewed_at = CASE WHEN t.published_at IS NULL AND r.page_id IS NOT NULL\n                                 AND (l.publish_mode = 'fallback' OR t.locale = ANY (COALESCE(r.locales, '{}')))\n                                THEN now() ELSE t.reviewed_at END\n         FROM locales l\n         LEFT JOIN page_revisions r ON r.page_id = $1 AND r.status = 'published'\n         WHERE t.page_id = $1 AND l.code = t.locale",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "42fa6d115ef96aa10120e6026542a400acb9fbeaae7efb36c020723424b2da87"
+}

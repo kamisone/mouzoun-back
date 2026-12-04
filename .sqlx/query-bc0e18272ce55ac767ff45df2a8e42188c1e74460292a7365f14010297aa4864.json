@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT content_block_id, content FROM content_block_translations WHERE locale = 'fr'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content_block_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "content",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "bc0e18272ce55ac767ff45df2a8e42188c1e74460292a7365f14010297aa4864"
+}

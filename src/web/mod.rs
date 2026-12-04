@@ -50,6 +50,8 @@ pub fn router(state: AppState) -> Router {
         .merge(modules::seo::admin_routes())
         .merge(modules::shop::admin_routes())
         .merge(modules::translations::admin_routes())
+        .merge(modules::i18n::admin_routes())
+        .merge(modules::emails::admin_routes())
         .merge(auth::mfa::admin_routes())
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -62,6 +64,7 @@ pub fn router(state: AppState) -> Router {
         .merge(modules::booking::public_routes())
         .merge(modules::pages::public_routes())
         .merge(modules::seo::public_routes())
+        .merge(modules::i18n::public_routes())
         .merge(modules::shop::public_routes(&state))
         .nest("/account", modules::account::routes())
         .layer(middleware::from_fn_with_state(
@@ -121,6 +124,8 @@ fn cors(state: &AppState) -> CorsLayer {
             header::IF_MATCH,
             HeaderName::from_static("idempotency-key"),
             HeaderName::from_static("x-booking-token"),
+            // A language preview link (`modules::i18n::preview`).
+            HeaderName::from_static("x-locale-preview"),
         ])
         // The session cookie is sent cross-origin in local development (front :3001 → API :8080).
         // Safe because the allowed origins are an explicit list, never `*`.

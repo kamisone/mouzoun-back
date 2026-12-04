@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.locale AS \"l!\" FROM category_translations t\n               JOIN category_translations d ON d.category_id = t.category_id AND d.locale = $2\n               WHERE t.category_id = $1 AND t.locale <> $2 AND d.content_changed_at > COALESCE(t.reviewed_at, t.published_at)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "l!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a97f5eff1410e0087f3fbd5553a2894b7aad30d1a7258813586c230932a71b95"
+}

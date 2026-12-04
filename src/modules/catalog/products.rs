@@ -1,6 +1,7 @@
 //! The shared editor shell: list, detail, create, save (optimistic lock), status changes with
 //! the publish checklist, delete vs archive, duplicate, order, bulk actions, itinerary.
 
+use crate::modules::i18n::locales::Locales;
 use std::collections::BTreeMap;
 
 use axum::{
@@ -19,12 +20,11 @@ use super::{Fields, Kind, activities, changed, field_error, packages, pricing, s
 use crate::{
     auth::Staff,
     error::{AppError, AppResult},
-    modules::{seo::redirects, shop::admin::catalog::slugify},
+    modules::seo::redirects,
     services::{audit::Actor, inventory},
     state::AppState,
 };
 
-const LOCALES: [&str; 3] = ["fr", "en", "ar"];
 const FROM_TTL: std::time::Duration = std::time::Duration::from_secs(600);
 
 // ---- Bodies ---------------------------------------------------------------------------------------
@@ -510,12 +510,13 @@ fn opt(s: &Option<String>) -> Option<String> {
 }
 
 /// The slug a translation will get: the one typed (normalised), or one made from the name.
-fn slug_of(t: &TranslationBody) -> String {
+fn slug_of(t: &TranslationBody, locale: &str) -> String {
+    let slug = |s: &str| crate::modules::shop::admin::catalog::slugify_in(s, locale);
     t.slug
         .as_deref()
-        .map(slugify)
+        .map(slug)
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| slugify(&t.name))
+        .unwrap_or_else(|| slug(&t.name))
 }
 
 async fn validate_common(
@@ -534,8 +535,9 @@ async fn validate_common(
     {
         f.add("translations.fr.name", "required");
     }
+    let active = Locales::load(&mut *conn).await?.active_codes();
     for (l, t) in &b.translations {
-        if !LOCALES.contains(&l.as_str()) {
+        if !active.contains(l) {
             f.add(format!("translations.{l}"), "unknown_locale");
             continue;
         }
@@ -545,7 +547,7 @@ async fn validate_common(
         if t.name.trim().chars().count() > 160 {
             f.add(format!("translations.{l}.name"), "too_long");
         }
-        let slug = slug_of(t);
+        let slug = slug_of(t, l);
         if slug.is_empty() {
             f.add(format!("translations.{l}.slug"), "required");
             continue;
@@ -718,7 +720,7 @@ async fn write_common(
             id,
             locale,
             t.name.trim(),
-            slug_of(t),
+            slug_of(t, locale),
             opt(&t.subtitle),
             opt(&t.short_description),
             // Rich-text editor HTML, kept to the editor's allowlist (rendered as HTML).
@@ -931,6 +933,7 @@ pub async fn update(
     State(state): State<AppState>,
     staff: Staff,
     Path((kind, id)): Path<(String, Uuid)>,
+    Query(q): Query<crate::modules::i18n::SaveQuery>,
     Json(b): Json<ProductBody>,
 ) -> AppResult<Json<Value>> {
     let kind = Kind::parse(&kind)?;
@@ -1002,6 +1005,16 @@ pub async fn update(
         .execute(&mut *tx)
         .await?;
     }
+    // A published strict translation (es, de) stays complete, or goes offline when asked.
+    crate::modules::i18n::publish::guard_after_save(
+        &mut tx,
+        &state.sections,
+        &staff.actor(),
+        crate::modules::i18n::completeness::EntityType::Product,
+        id,
+        &q.locales(),
+    )
+    .await?;
     changed(
         &mut tx,
         &staff.actor(),
@@ -1264,9 +1277,10 @@ pub async fn list(
     let rows = sqlx::query!(
         r#"SELECT p.id, p.status, p.booking_mode, p.sort_order, p.updated_at, p.sku::text AS "sku?", p.is_featured,
                   COALESCE(NULLIF(t.name, ''), d.name, '') AS "name!", m.object_key AS "cover_key?", m.visibility AS "cover_visibility?",
-                  ARRAY(SELECT l FROM unnest(ARRAY['fr', 'en', 'ar']) l
-                        WHERE NOT EXISTS (SELECT 1 FROM product_translations x WHERE x.product_id = p.id AND x.locale = l
-                                          AND x.name <> '')) AS "missing!",
+                  ARRAY(SELECT l.code FROM locales l WHERE l.is_active
+                          AND NOT EXISTS (SELECT 1 FROM product_translations x WHERE x.product_id = p.id AND x.locale = l.code
+                                          AND x.name <> '')
+                        ORDER BY l.sort_order) AS "missing!",
                   a.inventory_mode AS "inventory_mode?", a.max_guests AS "max_guests?", a.pool_capacity AS "pool_capacity?",
                   (SELECT count(*) FROM accommodation_units u WHERE u.product_id = p.id AND u.status = 'active') AS "units!",
                   act.duration_minutes AS "duration_minutes?", act.scheduling_mode AS "scheduling_mode?",
@@ -2090,6 +2104,7 @@ pub async fn write_itinerary(
     .fetch_optional(&mut *conn)
     .await?
     .flatten();
+    let active = Locales::load(&mut *conn).await?.active_codes();
     let mut f = Fields::default();
     for (i, s) in steps.iter().enumerate() {
         if s.day_number < 1 || days.is_some_and(|d| s.day_number > d) {
@@ -2125,7 +2140,7 @@ pub async fn write_itinerary(
         .execute(&mut *conn)
         .await?;
         for (l, t) in &s.translations {
-            if t.title.trim().is_empty() || !LOCALES.contains(&l.as_str()) {
+            if t.title.trim().is_empty() || !active.contains(l) {
                 continue;
             }
             sqlx::query!(
@@ -2172,6 +2187,7 @@ pub async fn put_itinerary(
     State(state): State<AppState>,
     staff: Staff,
     Path((kind, id)): Path<(String, Uuid)>,
+    Query(q): Query<crate::modules::i18n::SaveQuery>,
     Json(steps): Json<Vec<StepBody>>,
 ) -> AppResult<StatusCode> {
     let kind = Kind::parse(&kind)?;
@@ -2179,6 +2195,17 @@ pub async fn put_itinerary(
     let mut tx = state.db.begin().await?;
     super::product_of_kind(&mut tx, kind, id).await?;
     write_itinerary(&mut tx, kind, id, &steps).await?;
+    // A new step makes the published strict translations incomplete (steps cannot be hidden per
+    // language): refused unless those languages are taken offline (`?unpublish_locale=`).
+    crate::modules::i18n::publish::guard_after_save(
+        &mut tx,
+        &state.sections,
+        &staff.actor(),
+        crate::modules::i18n::completeness::EntityType::Product,
+        id,
+        &q.locales(),
+    )
+    .await?;
     changed(
         &mut tx,
         &staff.actor(),

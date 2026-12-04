@@ -1,0 +1,168 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.cover_media_id, p.gallery_id,\n                  d.name AS \"d_name?\", d.subtitle AS d_subtitle, d.short_description AS d_short, d.description AS d_description,\n                  d.highlights AS \"d_highlights?\", d.included AS \"d_included?\", d.not_included AS \"d_not_included?\",\n                  d.what_to_bring AS \"d_bring?\", d.requirements AS d_requirements, d.important_info AS d_important,\n                  t.name AS \"t_name?\", t.slug AS \"t_slug?\", t.subtitle AS t_subtitle, t.short_description AS t_short,\n                  t.description AS t_description, t.highlights AS \"t_highlights?\", t.included AS \"t_included?\",\n                  t.not_included AS \"t_not_included?\", t.what_to_bring AS \"t_bring?\", t.requirements AS t_requirements,\n                  t.important_info AS t_important, t.seo_title AS t_seo_title, t.seo_description AS t_seo_description\n           FROM products p\n           LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = $3\n           LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $2\n           WHERE p.id = $1 AND p.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cover_media_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "gallery_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "d_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "d_subtitle",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "d_short",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "d_description",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "d_highlights?",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 7,
+        "name": "d_included?",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 8,
+        "name": "d_not_included?",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 9,
+        "name": "d_bring?",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 10,
+        "name": "d_requirements",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "d_important",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "t_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "t_slug?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "t_subtitle",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 15,
+        "name": "t_short",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 16,
+        "name": "t_description",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "t_highlights?",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 18,
+        "name": "t_included?",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 19,
+        "name": "t_not_included?",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 20,
+        "name": "t_bring?",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 21,
+        "name": "t_requirements",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 22,
+        "name": "t_important",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 23,
+        "name": "t_seo_title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 24,
+        "name": "t_seo_description",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "0e40a8ba76ef2e37e74b26953aa6131f32c0590cddef6b6fcb42bc59840b6277"
+}

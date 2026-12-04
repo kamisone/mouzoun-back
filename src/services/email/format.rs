@@ -1,7 +1,8 @@
 //! Locale-aware formatting used inside email templates (`money`, `date`, `datetime`, `time`).
 //!
 //! Dates and times are shown in the camp's time zone (`crate::camp_time`). Arabic follows Moroccan usage (ar-MA): Western digits, Moroccan month names.
-//! Unknown locales fall back to English conventions.
+//! German and Spanish follow de-DE and es-ES (the API's `intl_locale`, the same as the site's
+//! `Intl` formatting). Unknown locales fall back to English conventions.
 
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Timelike, Utc, Weekday};
 
@@ -9,21 +10,27 @@ use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Timelike, Utc, Weekda
 const NBSP: char = '\u{a0}';
 const NNBSP: char = '\u{202f}';
 
-/// `12000, "EUR"` → fr `120,00 €` · en `€120.00` · ar `120,00 €`.
+/// `12000, "EUR"` → fr `120,00 €` · en `€120.00` · ar `120,00 €` · de `120,00 €` · es `120,00 €`;
+/// thousands: de `1.250,50 €`, es `1250,50 €` but `12.500,50 €` (Spanish groups from 5 digits).
 pub fn money(amount_minor: i64, currency: &str, locale: &str) -> String {
     let negative = amount_minor < 0;
     let abs = amount_minor.unsigned_abs();
     let (units, cents) = (abs / 100, abs % 100);
     let (group, decimal) = match lang(locale) {
         "fr" => (NNBSP, ','),
-        "ar" => ('.', ','),
+        "ar" | "de" | "es" => ('.', ','),
         _ => (',', '.'),
     };
-    let number = format!("{}{decimal}{cents:02}", group_digits(units, group));
+    let grouped = if lang(locale) == "es" && units < 10_000 {
+        units.to_string()
+    } else {
+        group_digits(units, group)
+    };
+    let number = format!("{grouped}{decimal}{cents:02}");
     let sign = if negative { "-" } else { "" };
     let currency = currency.trim().to_ascii_uppercase();
     match lang(locale) {
-        "fr" | "ar" => format!("{sign}{number}{NBSP}{}", symbol(&currency, locale)),
+        "fr" | "ar" | "de" | "es" => format!("{sign}{number}{NBSP}{}", symbol(&currency, locale)),
         _ => match currency.as_str() {
             "EUR" | "USD" | "GBP" => format!("{sign}{}{number}", symbol(&currency, locale)),
             _ => format!("{sign}{currency}{NBSP}{number}"),
@@ -57,11 +64,16 @@ fn group_digits(mut n: u64, sep: char) -> String {
     parts.join(&sep.to_string())
 }
 
-/// `vendredi 15 janvier 2027` · `Friday 15 January 2027` · `الجمعة 15 يناير 2027`.
+/// `vendredi 15 janvier 2027` · `Friday 15 January 2027` · `الجمعة 15 يناير 2027` ·
+/// `Freitag, 15. Januar 2027` · `viernes, 15 de enero de 2027`.
 pub fn date(day: NaiveDate, locale: &str) -> String {
     let weekday = weekday_name(day.weekday(), locale);
     let month = month_name(day.month(), locale);
-    format!("{weekday} {} {month} {}", day.day(), day.year())
+    match lang(locale) {
+        "de" => format!("{weekday}, {}. {month} {}", day.day(), day.year()),
+        "es" => format!("{weekday}, {} de {month} de {}", day.day(), day.year()),
+        _ => format!("{weekday} {} {month} {}", day.day(), day.year()),
+    }
 }
 
 /// `08:00` (24 h, Casablanca time).
@@ -76,6 +88,8 @@ pub fn datetime(at: DateTime<Utc>, locale: &str) -> String {
     let joiner = match lang(locale) {
         "fr" => "à",
         "ar" => "على الساعة",
+        "de" => "um",
+        "es" => "a las",
         _ => "at",
     };
     format!("{} {joiner} {}", date(day, locale), time(at))
@@ -106,6 +120,8 @@ fn lang(locale: &str) -> &str {
     match base {
         "fr" => "fr",
         "ar" => "ar",
+        "de" => "de",
+        "es" => "es",
         _ => "en",
     }
 }
@@ -115,6 +131,24 @@ fn weekday_name(day: Weekday, locale: &str) -> &'static str {
     match lang(locale) {
         "fr" => [
             "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche",
+        ][i],
+        "de" => [
+            "Montag",
+            "Dienstag",
+            "Mittwoch",
+            "Donnerstag",
+            "Freitag",
+            "Samstag",
+            "Sonntag",
+        ][i],
+        "es" => [
+            "lunes",
+            "martes",
+            "miércoles",
+            "jueves",
+            "viernes",
+            "sábado",
+            "domingo",
         ][i],
         "ar" => [
             "الاثنين",
@@ -153,6 +187,34 @@ fn month_name(month: u32, locale: &str) -> &'static str {
             "octobre",
             "novembre",
             "décembre",
+        ][i],
+        "de" => [
+            "Januar",
+            "Februar",
+            "März",
+            "April",
+            "Mai",
+            "Juni",
+            "Juli",
+            "August",
+            "September",
+            "Oktober",
+            "November",
+            "Dezember",
+        ][i],
+        "es" => [
+            "enero",
+            "febrero",
+            "marzo",
+            "abril",
+            "mayo",
+            "junio",
+            "julio",
+            "agosto",
+            "septiembre",
+            "octubre",
+            "noviembre",
+            "diciembre",
         ][i],
         // Moroccan month names.
         "ar" => [
@@ -198,6 +260,10 @@ mod tests {
         assert_eq!(money(12_345_678, "EUR", "en"), "€123,456.78");
         assert_eq!(money(123_456, "EUR", "ar"), "1.234,56\u{a0}€");
         assert_eq!(money(5_000, "MAD", "ar"), "50,00\u{a0}د.م.");
+        assert_eq!(money(125_050, "EUR", "de"), "1.250,50\u{a0}€");
+        assert_eq!(money(125_050, "EUR", "es"), "1250,50\u{a0}€");
+        assert_eq!(money(1_250_050, "EUR", "es"), "12.500,50\u{a0}€");
+        assert_eq!(money(12_000, "EUR", "de-DE"), "120,00\u{a0}€");
         assert_eq!(money(5_000, "MAD", "en"), "MAD\u{a0}50.00");
         assert_eq!(money(-250, "EUR", "en"), "-€2.50");
         assert_eq!(money(5, "eur", "fr"), "0,05\u{a0}€");
@@ -218,6 +284,15 @@ mod tests {
         let winter = "2027-01-15T07:00:00Z".parse().unwrap();
         assert_eq!(datetime(winter, "fr"), "vendredi 15 janvier 2027 à 07:00");
         assert_eq!(datetime(winter, "en"), "Friday 15 January 2027 at 07:00");
+        assert_eq!(datetime(winter, "de"), "Freitag, 15. Januar 2027 um 07:00");
+        assert_eq!(
+            datetime(winter, "es"),
+            "viernes, 15 de enero de 2027 a las 07:00"
+        );
+        assert_eq!(
+            date(NaiveDate::from_ymd_opt(2027, 3, 12).unwrap(), "de"),
+            "Freitag, 12. März 2027"
+        );
         // ... it was UTC+1 before: late UTC evening was already the next day.
         let before = "2025-12-31T23:30:00Z".parse().unwrap();
         assert_eq!(datetime(before, "en"), "Thursday 1 January 2026 at 00:30");

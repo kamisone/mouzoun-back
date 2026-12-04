@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE page_translations t SET reviewed_at = clock_timestamp()\n         FROM page_revisions r\n         WHERE r.page_id = $1 AND r.status = 'published' AND t.page_id = $1\n           AND t.locale = ANY (COALESCE(r.locales, '{}'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df08d7faf7f0f7fcf8840f01d05446696bb3f4e92179aaa7decc17c6d9ebb7d9"
+}

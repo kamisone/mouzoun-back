@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_asset_translations (media_asset_id, locale, alt_text)\n         SELECT media_asset_id, 'de', $1 FROM media_asset_translations\n         WHERE locale = 'fr' AND btrim(COALESCE(alt_text, '')) <> '' ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d612875e0c6ad5728ad4be30769baed0662e5aa5ff7281d1c29e55c8b39ee76f"
+}

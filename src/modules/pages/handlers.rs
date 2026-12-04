@@ -496,9 +496,25 @@ pub async fn by_slug(
     .await
 }
 
-async fn languages(state: &AppState) -> AppResult<(String, Vec<String>)> {
+/// Locales of a public render: the default locale, the locales the page is live in (public
+/// fallback locales, plus the strict ones its published revision lists) and whether the
+/// requested locale is strict. A preview sees every active locale.
+async fn render_languages(
+    state: &AppState,
+    locale: &str,
+    live_strict: Option<&[String]>,
+) -> AppResult<(String, Vec<String>, bool)> {
     let mut conn = state.db.acquire().await?;
-    Ok(service::locales(&mut conn).await?)
+    let ls = crate::modules::i18n::locales::Locales::load(&mut conn).await?;
+    let all = match live_strict {
+        None => ls.active_codes(),
+        Some(live) => ls
+            .public()
+            .filter(|l| !l.strict || live.contains(&l.code))
+            .map(|l| l.code.clone())
+            .collect(),
+    };
+    Ok((ls.default_code().to_string(), all, ls.is_strict(locale)))
 }
 
 async fn serve(
@@ -509,13 +525,14 @@ async fn serve(
     revision: Option<Uuid>,
 ) -> AppResult<Response> {
     let now = state.clock.now();
-    let (default, all) = languages(state).await?;
-    let lang = Lang {
-        locale,
-        default: &default,
-        all: &all,
-    };
     if let Some(token) = preview {
+        let (default, all, strict) = render_languages(state, locale, None).await?;
+        let lang = Lang {
+            locale,
+            default: &default,
+            all: &all,
+            strict,
+        };
         let grant = service::preview_grant(&state.cache, token)
             .await
             .filter(|g| g.page_id == page_id)
@@ -557,12 +574,24 @@ async fn serve(
         return Ok(res);
     }
     let published = sqlx::query!(
-        "SELECT revision_number, snapshot FROM page_revisions WHERE page_id = $1 AND status = 'published'",
+        r#"SELECT revision_number, snapshot, COALESCE(locales, '{}') AS "locales!" FROM page_revisions
+           WHERE page_id = $1 AND status = 'published'"#,
         page_id
     )
     .fetch_optional(&state.db)
     .await?
     .ok_or(AppError::NotFound)?;
+    let (default, all, strict) = render_languages(state, locale, Some(&published.locales)).await?;
+    // Strict locales (es, de): only once published in that language.
+    if strict && !published.locales.iter().any(|l| l == locale) {
+        return Err(AppError::NotFound);
+    }
+    let lang = Lang {
+        locale,
+        default: &default,
+        all: &all,
+        strict,
+    };
     let key = format!("pages:{page_id}:{}:{locale}", published.revision_number);
     if let Some(cached) = state.cache.get_json::<RenderedPage>(&key).await {
         return Ok(Json(cached).into_response());
@@ -611,11 +640,12 @@ pub async fn preview_section(
                 "this preview link expired",
             )
         })?;
-    let (default, all) = languages(&state).await?;
+    let (default, all, strict) = render_languages(&state, locale.as_str(), None).await?;
     let lang = Lang {
         locale: locale.as_str(),
         default: &default,
         all: &all,
+        strict,
     };
     let mut block = input.section;
     if let Some(shared) = block.shared.take() {

@@ -3,6 +3,7 @@
 //! lists the editors need. A setting still used (prices, bookings, rate plans, assignments)
 //! is never deleted: deactivate it or remove its uses first.
 
+use crate::modules::i18n::locales::Locales;
 use std::collections::BTreeMap;
 
 use axum::{
@@ -24,8 +25,6 @@ use crate::{
     error::{AppError, AppResult},
     state::AppState,
 };
-
-const LOCALES: [&str; 3] = ["fr", "en", "ar"];
 
 fn in_use(what: &str, count: i64) -> AppError {
     AppError::domain(
@@ -63,12 +62,13 @@ async fn write_names(
     names: &BTreeMap<String, String>,
     descriptions: Option<&BTreeMap<String, String>>,
 ) -> sqlx::Result<()> {
+    let active = Locales::load(&mut *conn).await?.active_codes();
     sqlx::query(&format!("DELETE FROM {table} WHERE {fk} = $1"))
         .bind(id)
         .execute(&mut *conn)
         .await?;
     for (l, n) in names {
-        if n.trim().is_empty() || !LOCALES.contains(&l.as_str()) {
+        if n.trim().is_empty() || !active.contains(l) {
             continue;
         }
         let description = descriptions
@@ -154,7 +154,7 @@ pub async fn references(State(state): State<AppState>, staff: Staff) -> AppResul
             "id": t.id, "code": t.code, "calc_type": t.calc_type, "rate_percent": t.rate_percent.map(|d| d.normalize()),
             "amount_minor": t.amount_minor, "is_inclusive": t.is_inclusive, "is_active": t.is_active, "names": t.names,
         })).collect::<Vec<_>>(),
-        "locales": LOCALES,
+        "locales": Locales::load(&mut *state.db.acquire().await?).await?.active_codes(),
         "defaults": { "check_in_from": crate::services::booking::trip::pricing::DEFAULT_CHECK_IN.format("%H:%M").to_string() },
     })))
 }

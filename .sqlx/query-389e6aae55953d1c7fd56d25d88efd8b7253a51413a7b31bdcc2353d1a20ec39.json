@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE locale_preview_links p SET last_used_at = now()\n         FROM locales l\n         WHERE p.token_hash = $1 AND p.revoked_at IS NULL AND p.expires_at > now()\n           AND l.code = p.locale AND l.is_active\n         RETURNING p.locale",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "locale",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "389e6aae55953d1c7fd56d25d88efd8b7253a51413a7b31bdcc2353d1a20ec39"
+}

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.page_type, COALESCE(t.slug, d.slug) AS \"slug?\"\n               FROM pages p\n               LEFT JOIN page_translations t ON t.page_id = p.id AND t.locale = $2\n               LEFT JOIN page_translations d ON d.page_id = p.id AND d.locale = $3\n               WHERE p.id = ANY($1) AND p.deleted_at IS NULL\n                 AND EXISTS (SELECT 1 FROM page_revisions r WHERE r.page_id = p.id AND r.status = 'published'\n                             -- Strict locales: only pages live in that language.\n                             AND (NOT locale_is_strict($2) OR $2 = ANY (COALESCE(r.locales, '{}'))))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "page_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "slug?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "13e3b725d35e5ff3ef7d3c04d6fcdb2d117aead91fafe393773b3177932bff5c"
+}

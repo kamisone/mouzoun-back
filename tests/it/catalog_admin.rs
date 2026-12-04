@@ -1576,7 +1576,8 @@ async fn the_list_shows_key_numbers_missing_languages_and_the_from_price(db: PgP
         .iter()
         .find(|r| r["id"] == stay["id"])
         .unwrap();
-    assert_eq!(row["missing_locales"], json!(["ar"]));
+    // Every editable language without a name (es and de are editable, not public yet).
+    assert_eq!(row["missing_locales"], json!(["ar", "es", "de"]));
     assert_eq!(row["numbers"]["units"], 3);
     assert_eq!(row["from_price_minor"], 6_000);
     let (_, none) = app

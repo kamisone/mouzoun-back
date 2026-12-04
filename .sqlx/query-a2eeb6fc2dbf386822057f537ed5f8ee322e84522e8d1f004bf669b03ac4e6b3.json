@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT code, is_default, publish_mode = 'strict' AS \"strict!\", hreflang FROM locales\n               WHERE is_public ORDER BY is_default DESC, sort_order, code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "is_default",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "strict!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "hreflang",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "a2eeb6fc2dbf386822057f537ed5f8ee322e84522e8d1f004bf669b03ac4e6b3"
+}

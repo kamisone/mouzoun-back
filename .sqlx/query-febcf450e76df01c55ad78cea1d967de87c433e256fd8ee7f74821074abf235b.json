@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, COALESCE(d.title, '') AS \"title!\",\n                  array(SELECT t.locale FROM page_translations t JOIN locales l ON l.code = t.locale\n                        WHERE t.page_id = p.id AND (l.publish_mode = 'fallback' OR EXISTS (\n                          SELECT 1 FROM page_revisions r WHERE r.page_id = p.id AND r.status = 'published'\n                            AND t.locale = ANY (COALESCE(r.locales, '{}'))))) AS \"locales!\"\n           FROM pages p LEFT JOIN page_translations d ON d.page_id = p.id AND d.locale = $1\n           WHERE p.page_type = 'legal' AND p.deleted_at IS NULL\n             AND EXISTS (SELECT 1 FROM page_revisions r WHERE r.page_id = p.id AND r.status = 'published')\n           ORDER BY d.title",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "locales!",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "febcf450e76df01c55ad78cea1d967de87c433e256fd8ee7f74821074abf235b"
+}

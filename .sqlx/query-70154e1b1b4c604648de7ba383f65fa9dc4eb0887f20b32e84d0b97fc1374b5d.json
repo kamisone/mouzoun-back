@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE page_revisions SET locales = array_remove(COALESCE(locales, '{}'), $2)\n                 WHERE page_id = $1 AND status IN ('published', 'scheduled')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70154e1b1b4c604648de7ba383f65fa9dc4eb0887f20b32e84d0b97fc1374b5d"
+}

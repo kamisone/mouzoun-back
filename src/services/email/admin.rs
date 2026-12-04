@@ -40,7 +40,21 @@ pub async fn send_test(
     to_email: &str,
 ) -> Result<ProviderMessageId, EmailError> {
     let rendered = render_preview(mailer, code, locale, None).await?;
-    let subject = format!("[TEST] {}", rendered.subject);
+    // A language without its own translation is sent in its fallback: the subject says so.
+    let used = templates::load(&mailer.pool, code, locale)
+        .await?
+        .map(|t| t.locale)
+        .unwrap_or_else(|| locale.to_string());
+    let subject = if used == locale {
+        format!("[TEST] {}", rendered.subject)
+    } else {
+        format!(
+            "[TEST] [{} → {}] {}",
+            locale.to_uppercase(),
+            used.to_uppercase(),
+            rendered.subject
+        )
+    };
     let log_id = sqlx::query_scalar!(
         "INSERT INTO email_log (template_code, to_email, locale, subject, status, attempts)
          VALUES ($1, $2, $3, $4, 'sending', 1) RETURNING id",

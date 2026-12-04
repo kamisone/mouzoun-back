@@ -9,8 +9,10 @@ use super::render::{self, RenderError, TemplateSource};
 pub struct LoadedTemplate {
     pub code: String,
     pub variables: Vec<String>,
-    /// Locale of the translation actually used (the default one when the wanted is missing).
+    /// Locale of the translation actually used.
     pub locale: String,
+    /// Locale wanted (differs from `locale` when the template is not translated in it).
+    pub requested: String,
     pub rtl: bool,
     pub subject: String,
     pub body_html: String,
@@ -55,39 +57,49 @@ pub fn resolve_locale(candidates: &[Option<String>], active: &[LocaleInfo]) -> S
         .unwrap_or_else(|| "fr".into())
 }
 
-/// The active template `code` in `locale`, falling back to the default locale (with a warning)
-/// when that translation is missing. `None`: unknown or deactivated template.
+/// The active template `code` in `locale`. A language whose translation is missing or
+/// incomplete (empty subject or HTML body) uses the next one of its `fallback_code` chain
+/// (es → en → fr, `modules::i18n::locales`), never a mix: the whole email is in the language used
+/// (`requested` keeps the one wanted, for the email log). `None`: unknown or deactivated template.
 pub async fn load(pool: &PgPool, code: &str, locale: &str) -> sqlx::Result<Option<LoadedTemplate>> {
-    let row = sqlx::query!(
+    let mut conn = pool.acquire().await?;
+    let chain = crate::modules::i18n::locales::Locales::load(&mut conn)
+        .await?
+        .non_content_chain(locale);
+    let rows = sqlx::query!(
         r#"SELECT t.code::text AS "code!", t.is_active, t.variables, tr.locale, tr.subject, tr.body_html,
                   tr.body_text, l.is_rtl
            FROM email_templates t
            JOIN email_template_translations tr ON tr.email_template_id = t.id
            JOIN locales l ON l.code = tr.locale
-           WHERE t.code = $1::text::citext
-             AND (tr.locale = $2 OR l.is_default)
-           ORDER BY (tr.locale = $2) DESC
-           LIMIT 1"#,
+           WHERE t.code = $1::text::citext AND tr.locale = ANY($2)
+             AND btrim(tr.subject) <> '' AND btrim(tr.body_html) <> ''"#,
         code,
-        locale
+        &chain
     )
-    .fetch_optional(pool)
+    .fetch_all(&mut *conn)
     .await?;
-    let Some(row) = row else { return Ok(None) };
+    let Some(row) = chain
+        .iter()
+        .find_map(|c| rows.iter().find(|r| &r.locale == c))
+    else {
+        return Ok(None);
+    };
     if !row.is_active {
         return Ok(None);
     }
     if row.locale != locale {
-        tracing::warn!(template = code, wanted = locale, used = %row.locale, "email template translation missing, using the default locale");
+        tracing::warn!(template = code, wanted = locale, used = %row.locale, "email template not translated, using the language's fallback");
     }
     Ok(Some(LoadedTemplate {
-        code: row.code,
-        variables: row.variables,
-        locale: row.locale,
+        code: row.code.clone(),
+        variables: row.variables.clone(),
+        locale: row.locale.clone(),
+        requested: locale.to_string(),
         rtl: row.is_rtl,
-        subject: row.subject,
-        body_html: row.body_html,
-        body_text: row.body_text,
+        subject: row.subject.clone(),
+        body_html: row.body_html.clone(),
+        body_text: row.body_text.clone(),
     }))
 }
 

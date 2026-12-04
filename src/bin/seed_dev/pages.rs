@@ -907,6 +907,7 @@ pub async fn seed(pool: &PgPool, admin_email: &str) -> anyhow::Result<()> {
             PublishRequest {
                 publish_at: None,
                 note: Some("Seed".into()),
+                locales: None,
             },
         )
         .await

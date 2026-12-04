@@ -9,7 +9,7 @@
 //! `/boutique/{slug}`, and builder pages at `/{slug}` (a slug may contain `/`: nested pages).
 //! Extras, places, tags and other category scopes have no page.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -44,8 +44,13 @@ pub const SITEMAPS: &[&str] = &[
 #[derive(Debug, Clone)]
 pub struct Ctx {
     pub default_locale: String,
-    /// Active locales, in their display order.
+    /// Public locales, in their display order.
     pub locales: Vec<String>,
+    /// Public strict locales: a translation is served there only once published in it
+    /// (`modules::i18n`).
+    pub strict: Vec<String>,
+    /// `hreflang` value of each public locale (`locales.hreflang`).
+    pub hreflangs: HashMap<String, String>,
     pub now: DateTime<Utc>,
     /// `shop.status` is not `closed`: shop pages answer.
     pub shop_open: bool,
@@ -54,7 +59,8 @@ pub struct Ctx {
 impl Ctx {
     pub async fn load(conn: &mut PgConnection, now: DateTime<Utc>) -> sqlx::Result<Self> {
         let rows = sqlx::query!(
-            "SELECT code, is_default FROM locales WHERE is_active ORDER BY is_default DESC, sort_order, code"
+            r#"SELECT code, is_default, publish_mode = 'strict' AS "strict!", hreflang FROM locales
+               WHERE is_public ORDER BY is_default DESC, sort_order, code"#
         )
         .fetch_all(&mut *conn)
         .await?;
@@ -72,10 +78,24 @@ impl Ctx {
                 .iter()
                 .find(|r| r.is_default)
                 .map_or_else(|| "fr".to_string(), |r| r.code.clone()),
+            strict: rows
+                .iter()
+                .filter(|r| r.strict)
+                .map(|r| r.code.clone())
+                .collect(),
+            hreflangs: rows
+                .iter()
+                .map(|r| (r.code.clone(), r.hreflang.clone()))
+                .collect(),
             locales: rows.into_iter().map(|r| r.code).collect(),
             now: now.max(db_now),
             shop_open: shop.as_ref().and_then(|v| v.as_str()) != Some("closed"),
         })
+    }
+
+    /// The `hreflang` of a locale (its code when unknown).
+    pub fn hreflang<'a>(&'a self, locale: &'a str) -> &'a str {
+        self.hreflangs.get(locale).map_or(locale, String::as_str)
     }
 
     fn prefix(&self, locale: &str) -> String {
@@ -94,9 +114,17 @@ impl Ctx {
         }
     }
 
+    /// A translation in `locale` is served: the locale is public and, when strict, the
+    /// translation is published there.
+    pub fn serves(&self, locale: &str, published_at: Option<DateTime<Utc>>) -> bool {
+        self.locales.iter().any(|l| l == locale)
+            && (!self.strict.iter().any(|l| l == locale)
+                || published_at.is_some_and(|t| t <= self.now))
+    }
+
     /// The shop's path segment in a language (as the Nuxt routes define it).
     pub fn shop_segment(locale: &str) -> &'static str {
-        if locale == "en" { "shop" } else { "boutique" }
+        segment("shop", locale)
     }
 
     pub fn shop(&self, locale: &str) -> String {
@@ -107,17 +135,39 @@ impl Ctx {
         let p = self.prefix(locale);
         Some(match entity_type {
             HOME => self.home(locale),
-            LISTING_STAYS => format!("{p}/stays"),
-            LISTING_ACTIVITIES => format!("{p}/activities"),
+            LISTING_STAYS => format!("{p}/{}", segment("stays", locale)),
+            LISTING_ACTIVITIES => format!("{p}/{}", segment("activities", locale)),
             LISTING_SHOP => self.shop(locale),
             PAGE => format!("{p}/{slug}"),
-            ACCOMMODATION => format!("{p}/stays/{slug}"),
-            ACTIVITY => format!("{p}/activities/{slug}"),
-            PACKAGE => format!("{p}/packages/{slug}"),
+            ACCOMMODATION => format!("{p}/{}/{slug}", segment("stays", locale)),
+            ACTIVITY => format!("{p}/{}/{slug}", segment("activities", locale)),
+            PACKAGE => format!("{p}/{}/{slug}", segment("packages", locale)),
             SHOP_PRODUCT => format!("{}/p/{slug}", self.shop(locale)),
             SHOP_CATEGORY => format!("{}/{slug}", self.shop(locale)),
             _ => return None,
         })
+    }
+}
+
+/// URL segment of a section of the site in a language: the Nuxt pages define the same paths
+/// (`definePageMeta({ i18n: { paths } })`, front/app/utils/route-segments.ts). fr, en and ar keep
+/// their original URLs; a language without its own entry uses the English segments, so a new
+/// language needs no code here.
+pub fn segment(section: &str, locale: &str) -> &'static str {
+    match (section, locale) {
+        ("stays", "es") => "alojamientos",
+        ("stays", "de") => "unterkuenfte",
+        ("stays", _) => "stays",
+        ("activities", "es") => "actividades",
+        ("activities", "de") => "aktivitaeten",
+        ("activities", _) => "activities",
+        ("packages", "es") => "paquetes",
+        ("packages", "de") => "pakete",
+        ("packages", _) => "packages",
+        ("shop", "fr" | "ar") => "boutique",
+        ("shop", "es") => "tienda",
+        ("shop", _) => "shop",
+        _ => "",
     }
 }
 
@@ -237,7 +287,7 @@ async fn pages(conn: &mut PgConnection, ctx: &Ctx, id: Option<Uuid>) -> sqlx::Re
     .fetch_all(&mut *conn)
     .await?;
     let texts = sqlx::query!(
-        "SELECT page_id, locale, slug, noindex, canonical_url, updated_at FROM page_translations
+        "SELECT page_id, locale, slug, noindex, canonical_url, updated_at, published_at FROM page_translations
          WHERE ($1::uuid IS NULL OR page_id = $1)",
         id
     )
@@ -261,7 +311,7 @@ async fn pages(conn: &mut PgConnection, ctx: &Ctx, id: Option<Uuid>) -> sqlx::Re
             let entity_type = if p.page_type == "home" { HOME } else { PAGE };
             let versions = texts
                 .iter()
-                .filter(|t| t.page_id == p.id)
+                .filter(|t| t.page_id == p.id && ctx.serves(&t.locale, t.published_at))
                 .filter_map(|t| {
                     Some((
                         t.locale.clone(),
@@ -329,7 +379,7 @@ async fn products(
     .await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     let texts = sqlx::query!(
-        "SELECT product_id, locale, slug, updated_at FROM product_translations WHERE product_id = ANY($1)",
+        "SELECT product_id, locale, slug, updated_at, published_at FROM product_translations WHERE product_id = ANY($1)",
         &ids
     )
     .fetch_all(&mut *conn)
@@ -351,7 +401,7 @@ async fn products(
             };
             let versions = texts
                 .iter()
-                .filter(|t| t.product_id == p.id)
+                .filter(|t| t.product_id == p.id && ctx.serves(&t.locale, t.published_at))
                 .filter_map(|t| {
                     Some((
                         t.locale.clone(),
@@ -398,7 +448,7 @@ async fn shop_categories(
     .fetch_all(&mut *conn)
     .await?;
     let texts = sqlx::query!(
-        "SELECT t.category_id, t.locale, t.slug, t.updated_at FROM category_translations t
+        "SELECT t.category_id, t.locale, t.slug, t.updated_at, t.published_at FROM category_translations t
          JOIN categories c ON c.id = t.category_id AND c.scope = 'shop' WHERE ($1::uuid IS NULL OR c.id = $1)",
         id
     )
@@ -421,7 +471,7 @@ async fn shop_categories(
             };
             let versions = texts
                 .iter()
-                .filter(|t| t.category_id == c.id)
+                .filter(|t| t.category_id == c.id && ctx.serves(&t.locale, t.published_at))
                 .filter_map(|t| {
                     Some((
                         t.locale.clone(),
@@ -636,6 +686,11 @@ pub async fn lookup(conn: &mut PgConnection, ctx: &Ctx, raw: &str) -> sqlx::Resu
     };
     let one = |e: Vec<Entry>| e.into_iter().next();
     let shop = Ctx::shop_segment(&locale);
+    let (stays, activities, packages) = (
+        segment("stays", &locale),
+        segment("activities", &locale),
+        segment("packages", &locale),
+    );
     let slug_of = |n: usize| rest[n..].join("/");
     let entry = match rest.as_slice() {
         [] => {
@@ -653,11 +708,11 @@ pub async fn lookup(conn: &mut PgConnection, ctx: &Ctx, raw: &str) -> sqlx::Resu
                     .find(|e| e.entity_type == HOME),
             }
         }
-        ["stays"] => listings(conn, ctx, false)
+        [s] if *s == stays => listings(conn, ctx, false)
             .await?
             .into_iter()
             .find(|e| e.entity_type == LISTING_STAYS),
-        ["activities"] => listings(conn, ctx, false)
+        [s] if *s == activities => listings(conn, ctx, false)
             .await?
             .into_iter()
             .find(|e| e.entity_type == LISTING_ACTIVITIES),
@@ -665,11 +720,13 @@ pub async fn lookup(conn: &mut PgConnection, ctx: &Ctx, raw: &str) -> sqlx::Resu
             .await?
             .into_iter()
             .find(|e| e.entity_type == LISTING_SHOP),
-        [kind @ ("stays" | "activities" | "packages"), slug] => {
-            let k = match *kind {
-                "stays" => "accommodation",
-                "activities" => "activity",
-                _ => "package",
+        [kind, slug] if [stays, activities, packages].contains(kind) => {
+            let k = if *kind == stays {
+                "accommodation"
+            } else if *kind == activities {
+                "activity"
+            } else {
+                "package"
             };
             match product_by_slug(conn, k, slug, &locale).await? {
                 Some(id) => one(products(conn, ctx, &[k], Some(id)).await?),
@@ -740,7 +797,12 @@ pub async fn resolve(
 ) -> sqlx::Result<Option<(&'static str, Option<Uuid>, String)>> {
     Ok(lookup(conn, ctx, raw)
         .await?
-        .filter(|f| f.entry.served)
+        // Served; in a strict locale, only when its translation is published there (fallback
+        // locales still answer with the default locale's text, as before).
+        .filter(|f| {
+            f.entry.served
+                && (!ctx.strict.contains(&f.locale) || f.entry.versions.contains_key(&f.locale))
+        })
         .map(|f| (f.entry.entity_type, f.entry.entity_id, f.locale)))
 }
 
@@ -751,10 +813,51 @@ mod tests {
     fn ctx() -> Ctx {
         Ctx {
             default_locale: "fr".into(),
-            locales: vec!["fr".into(), "en".into(), "ar".into()],
+            locales: vec!["fr".into(), "en".into(), "ar".into(), "es".into()],
+            strict: vec!["es".into()],
+            hreflangs: HashMap::new(),
             now: Utc::now(),
             shop_open: true,
         }
+    }
+
+    #[test]
+    fn strict_locales_serve_published_translations_only() {
+        let c = ctx();
+        assert!(
+            c.serves("en", None),
+            "fallback locales: live with the entity"
+        );
+        assert!(!c.serves("es", None));
+        assert!(c.serves("es", Some(Utc::now() - chrono::Duration::seconds(1))));
+        assert!(!c.serves("de", Some(Utc::now())), "not public");
+    }
+
+    #[test]
+    fn es_and_de_have_translated_segments_and_others_keep_theirs() {
+        let c = ctx();
+        assert_eq!(
+            c.path(ACCOMMODATION, "es", "tienda-bereber").unwrap(),
+            "/es/alojamientos/tienda-bereber"
+        );
+        assert_eq!(
+            c.path(LISTING_ACTIVITIES, "de", "").unwrap(),
+            "/de/aktivitaeten"
+        );
+        assert_eq!(
+            c.path(SHOP_PRODUCT, "es", "datiles").unwrap(),
+            "/es/tienda/p/datiles"
+        );
+        assert_eq!(
+            c.path(ACCOMMODATION, "en", "nomad-tent").unwrap(),
+            "/en/stays/nomad-tent"
+        );
+        assert_eq!(c.path(LISTING_SHOP, "ar", "").unwrap(), "/ar/boutique");
+        assert_eq!(
+            c.path(PACKAGE, "it", "x").unwrap(),
+            "/it/packages/x",
+            "a new language uses the English segments"
+        );
     }
 
     fn entry(versions: &[(&str, Version)]) -> Entry {

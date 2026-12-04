@@ -43,9 +43,29 @@ pub(super) fn invalid(message: &str) -> AppError {
 }
 
 pub fn slugify(s: &str) -> String {
+    slugify_in(s, "")
+}
+
+/// Slug of a text written in `locale` (back/docs/i18n/README.md): the common rule plus the
+/// transliteration of that language, so a slug never depends on how a letter is typed:
+/// - German: `ä ö ü` → `ae oe ue`, `ß ẞ` → `ss`, then accents removed;
+/// - Spanish: `ñ` → `n`, accents removed (`á é í ó ú ü`).
+///
+/// Same rule as `slugify(text, locale)` in front/app/utils/slug.ts.
+pub fn slugify_in(s: &str, locale: &str) -> String {
     let mut out = String::new();
     let mut dash = false;
-    for c in s.trim().chars().flat_map(char::to_lowercase) {
+    let lower: String = s.trim().chars().flat_map(char::to_lowercase).collect();
+    let text = match locale {
+        "de" => lower
+            .replace('ä', "ae")
+            .replace('ö', "oe")
+            .replace('ü', "ue")
+            .replace(['ß', 'ẞ'], "ss"),
+        "es" => lower.replace('ñ', "n"),
+        _ => lower,
+    };
+    for c in text.chars() {
         let c = match c {
             'à' | 'â' | 'ä' | 'á' => 'a',
             'é' | 'è' | 'ê' | 'ë' => 'e',
@@ -662,9 +682,9 @@ async fn write_product(
         let slug = t
             .slug
             .as_deref()
-            .map(slugify)
+            .map(|s| slugify_in(s, locale))
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| slugify(&t.name));
+            .unwrap_or_else(|| slugify_in(&t.name, locale));
         let res = sqlx::query!(
             "INSERT INTO product_translations (product_id, locale, name, slug, subtitle, short_description, description, seo_title, seo_description)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -849,6 +869,7 @@ pub async fn update(
     State(state): State<AppState>,
     staff: Staff,
     Path(id): Path<Uuid>,
+    Query(q): Query<crate::modules::i18n::SaveQuery>,
     Json(p): Json<ProductInput>,
 ) -> AppResult<Json<Value>> {
     staff.require("shop.catalog")?;
@@ -874,6 +895,15 @@ pub async fn update(
     if p.status == "published" {
         publish_check(&mut tx, id).await?;
     }
+    crate::modules::i18n::publish::guard_after_save(
+        &mut tx,
+        &state.sections,
+        &staff.actor(),
+        crate::modules::i18n::completeness::EntityType::Product,
+        id,
+        &q.locales(),
+    )
+    .await?;
     // Slug changes redirect; unpublishing keeps an inactive redirect to its category.
     seo::after_change(&mut tx, &staff.actor(), SHOP_PRODUCT, id, urls).await?;
     let after = product_json(&mut tx, &state, id).await?;
@@ -2459,6 +2489,30 @@ mod tests {
     fn slugs_and_csv() {
         assert_eq!(slugify("Dattes Medjool — 500 g"), "dattes-medjool-500-g");
         assert_eq!(slugify("Huile d'olive"), "huile-d-olive");
+    }
+
+    #[test]
+    fn slugs_transliterate_spanish_and_german() {
+        assert_eq!(
+            slugify_in("Paseo en camello al atardecer", "es"),
+            "paseo-en-camello-al-atardecer"
+        );
+        assert_eq!(
+            slugify_in("Niños pequeños: ¿Qué hacer?", "es"),
+            "ninos-pequenos-que-hacer"
+        );
+        assert_eq!(slugify_in("Acción única", "es"), "accion-unica");
+        assert_eq!(
+            slugify_in("Übernachtung in der Wüste", "de"),
+            "uebernachtung-in-der-wueste"
+        );
+        assert_eq!(
+            slugify_in("Große Straße · Café", "de"),
+            "grosse-strasse-cafe"
+        );
+        assert_eq!(slugify_in("GROẞE Öl-Mühle", "de"), "grosse-oel-muehle");
+        // French keeps its own rule (ü → u).
+        assert_eq!(slugify("Nüit"), "nuit");
         assert_eq!(
             parse_csv_line(r#"A,"b, c","d ""e""",'=1"#),
             vec!["A", "b, c", "d \"e\"", "=1"]

@@ -9,7 +9,8 @@
 //! - `pages:` — CMS pages;
 //! - `gallery:` — photo pages of gallery sections (`modules::pages::gallery`, invalidated with
 //!   their page by `modules::pages::cache`);
-//! - `availability:` — availability calendars and searches (every booking change).
+//! - `availability:` — availability calendars and searches (every booking change);
+//! - `i18n:` — translation status per language (`modules::i18n::report`), rebuilt from content.
 
 use async_trait::async_trait;
 
@@ -25,6 +26,7 @@ pub const SETTINGS_PREFIX: &str = "settings:";
 pub const MENUS_PREFIX: &str = "menus:";
 pub const PAGES_PREFIX: &str = "pages:";
 pub const AVAILABILITY_PREFIX: &str = "availability:";
+pub const I18N_PREFIX: &str = "i18n:";
 /// Shop lists and product pages (inside `catalog:`, so product changes reach them too).
 pub const SHOP_CATALOG_PREFIX: &str = "catalog:shop:";
 
@@ -41,14 +43,23 @@ impl CacheInvalidationHandler {
 /// Cache prefixes invalidated by an event type.
 pub fn prefixes_for(event_type: &str) -> &'static [&'static str] {
     match event_type {
-        types::PRODUCT_UPDATED => &[CATALOG_PREFIX, AVAILABILITY_PREFIX],
+        types::PRODUCT_UPDATED => &[CATALOG_PREFIX, AVAILABILITY_PREFIX, I18N_PREFIX],
         // Shop: product pages and lists carry prices, availability statuses and offers.
         shop::VARIANT_UPDATED | shop::STOCK_CHANGED | shop::PROMOTION_UPDATED => {
             &[SHOP_CATALOG_PREFIX]
         }
-        types::SETTINGS_UPDATED => &[SETTINGS_PREFIX, AVAILABILITY_PREFIX],
-        types::MENU_UPDATED => &[MENUS_PREFIX],
-        types::PAGE_UPDATED => &[PAGES_PREFIX],
+        types::SETTINGS_UPDATED => &[SETTINGS_PREFIX, AVAILABILITY_PREFIX, I18N_PREFIX],
+        types::MENU_UPDATED => &[MENUS_PREFIX, I18N_PREFIX],
+        types::PAGE_UPDATED => &[PAGES_PREFIX, I18N_PREFIX],
+        types::CONTENT_CHANGED => &[I18N_PREFIX],
+        types::LOCALES_CHANGED => &[
+            CATALOG_PREFIX,
+            SETTINGS_PREFIX,
+            MENUS_PREFIX,
+            PAGES_PREFIX,
+            AVAILABILITY_PREFIX,
+            I18N_PREFIX,
+        ],
         types::BOOKING_CREATED
         | types::BOOKING_CONFIRMED
         | types::BOOKING_MODIFIED
@@ -71,6 +82,8 @@ impl OutboxHandler for CacheInvalidationHandler {
             types::SETTINGS_UPDATED,
             types::MENU_UPDATED,
             types::PAGE_UPDATED,
+            types::CONTENT_CHANGED,
+            types::LOCALES_CHANGED,
             types::BOOKING_CREATED,
             types::BOOKING_CONFIRMED,
             types::BOOKING_MODIFIED,

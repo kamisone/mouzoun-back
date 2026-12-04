@@ -823,11 +823,15 @@ pub async fn photos(
     }
     let mut conn = state.db.acquire().await?;
     let (default, all) = service::locales(&mut conn).await?;
+    let strict = crate::modules::i18n::locales::Locales::load(&mut conn)
+        .await?
+        .is_strict(locale);
     drop(conn);
     let lang = Lang {
         locale,
         default: &default,
         all: &all,
+        strict,
     };
     let block = current_shape(&block, &default);
     let Some(block) = public::visible_blocks(std::slice::from_ref(&block), locale, now).pop()
@@ -921,7 +925,7 @@ async fn captions(
            WHERE m.id = ANY($1)"#,
         ids,
         lang.locale,
-        lang.default
+        lang.fill()
     )
     .fetch_all(db)
     .await?

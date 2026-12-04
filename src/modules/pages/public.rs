@@ -120,11 +120,24 @@ pub struct Variant {
 /// Locale context of one render.
 pub struct Lang<'a> {
     pub locale: &'a str,
+    /// The default locale (URL prefixes).
     pub default: &'a str,
     pub all: &'a [String],
+    /// `locale` is strict (es, de): content is never filled from another language.
+    pub strict: bool,
 }
 
 impl Lang<'_> {
+    /// The locale whose values fill missing content fields (`modules::i18n`): the default
+    /// locale, or the locale itself when strict.
+    pub fn fill(&self) -> &str {
+        if self.strict {
+            self.locale
+        } else {
+            self.default
+        }
+    }
+
     /// URL prefix of a locale (`""` for the default one: `prefix_except_default`).
     pub fn prefix(&self, locale: &str) -> String {
         if locale == self.default {
@@ -191,7 +204,7 @@ pub fn ttl_until_next_boundary(blocks: &[BlockDraft], now: DateTime<Utc>) -> Dur
 pub fn localize(content: &BTreeMap<String, Value>, lang: &Lang<'_>) -> Value {
     let empty = Map::new();
     let base = content
-        .get(lang.default)
+        .get(lang.fill())
         .and_then(Value::as_object)
         .unwrap_or(&empty);
     let own = content
@@ -302,7 +315,7 @@ async fn page_meta(
 ) -> AppResult<PageMeta> {
     let t = &snapshot.page.translations;
     let own = t.get(lang.locale);
-    let base = t.get(lang.default).or(own);
+    let base = t.get(lang.fill()).or(own);
     let pick = |f: fn(&super::model::PageText) -> Option<String>| {
         own.and_then(f)
             .filter(|s| !s.trim().is_empty())
@@ -617,10 +630,12 @@ async fn link_targets(
                LEFT JOIN page_translations t ON t.page_id = p.id AND t.locale = $2
                LEFT JOIN page_translations d ON d.page_id = p.id AND d.locale = $3
                WHERE p.id = ANY($1) AND p.deleted_at IS NULL
-                 AND EXISTS (SELECT 1 FROM page_revisions r WHERE r.page_id = p.id AND r.status = 'published')"#,
+                 AND EXISTS (SELECT 1 FROM page_revisions r WHERE r.page_id = p.id AND r.status = 'published'
+                             -- Strict locales: only pages live in that language.
+                             AND (NOT locale_is_strict($2) OR $2 = ANY (COALESCE(r.locales, '{}'))))"#,
             &pages,
             lang.locale,
-            lang.default
+            lang.fill()
         )
         .fetch_all(&state.db)
         .await?
@@ -642,10 +657,11 @@ async fn link_targets(
                FROM products p
                LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $2
                LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = $3
-               WHERE p.id = ANY($1) AND p.status = 'published' AND p.deleted_at IS NULL"#,
+               WHERE p.id = ANY($1) AND p.status = 'published' AND p.deleted_at IS NULL
+                 AND (NOT locale_is_strict($2) OR t.published_at IS NOT NULL)"#,
             &products,
             lang.locale,
-            lang.default
+            lang.fill()
         )
         .fetch_all(&state.db)
         .await?
@@ -665,10 +681,11 @@ async fn link_targets(
                FROM categories c
                LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = $2
                LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = $3
-               WHERE c.id = ANY($1) AND c.is_active"#,
+               WHERE c.id = ANY($1) AND c.is_active
+                 AND (NOT locale_is_strict($2) OR t.published_at IS NOT NULL)"#,
             &categories,
             lang.locale,
-            lang.default
+            lang.fill()
         )
         .fetch_all(&state.db)
         .await?
@@ -679,7 +696,10 @@ async fn link_targets(
                 let path = if r.scope == "shop" {
                     ctx.path(routes::SHOP_CATEGORY, lang.locale, &slug)
                 } else {
-                    Some(format!("{prefix}/activities?category={slug}"))
+                    Some(format!(
+                        "{prefix}/{}?category={slug}",
+                        routes::segment("activities", lang.locale)
+                    ))
                 };
                 if let Some(path) = path {
                     out.insert(("category".to_string(), r.id), path);
@@ -713,7 +733,7 @@ pub async fn media_views(
            WHERE m.id = ANY($1) AND m.deleted_at IS NULL AND m.visibility = 'public'"#,
         ids,
         lang.locale,
-        lang.default
+        lang.fill()
     )
     .fetch_all(&state.db)
     .await?;
@@ -829,9 +849,11 @@ async fn section_data(
                    LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = $1
                    LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = $2
                    WHERE c.scope = 'product' AND c.is_active AND (NOT $3 OR c.id = ANY($4))
+                     -- Activity categories are shared data: shown once translated (strict locales).
+                     AND (NOT locale_is_strict($1) OR NULLIF(t.name, '') IS NOT NULL)
                    ORDER BY c.sort_order, c.id LIMIT $5"#,
                 locale,
-                lang.default,
+                lang.fill(),
                 manual,
                 &ids,
                 if manual { 24 } else { limit.clamp(1, 24) }
@@ -867,7 +889,7 @@ async fn section_data(
                    LEFT JOIN amenity_translations d ON d.amenity_id = a.id AND d.locale = $2
                    WHERE a.is_site_wide ORDER BY a.sort_order, a.code"#,
                 locale,
-                lang.default
+                lang.fill()
             )
             .fetch_all(db)
             .await?;
@@ -883,7 +905,7 @@ async fn section_data(
                    LEFT JOIN farm_crop_translations d ON d.farm_crop_id = c.id AND d.locale = $2
                    WHERE c.is_published ORDER BY c.sort_order, c.code"#,
                 locale,
-                lang.default
+                lang.fill()
             )
             .fetch_all(db)
             .await?;
@@ -960,7 +982,7 @@ async fn section_data(
                    WHERE f.is_published AND (CASE WHEN $3 THEN f.id = ANY($4) ELSE ($5::uuid IS NULL OR f.category_id = $5) END)
                    ORDER BY f.sort_order, f.id LIMIT $6"#,
                 locale,
-                lang.default,
+                lang.fill(),
                 manual,
                 &ids,
                 category,
@@ -1011,7 +1033,7 @@ async fn section_data(
                    WHERE p.id = ANY($1) AND p.is_published AND p.deleted_at IS NULL"#,
                 &ids,
                 locale,
-                lang.default
+                lang.fill()
             )
             .fetch_all(db)
             .await?;
@@ -1040,7 +1062,7 @@ async fn section_data(
             .await?;
             let address = c
                 .get("contact.address")
-                .and_then(|a| a.get(locale).or_else(|| a.get(lang.default)))
+                .and_then(|a| a.get(locale).or_else(|| a.get(lang.fill())))
                 .cloned();
             json!({ "email": c.get("contact.email"), "phone": c.get("contact.phone"), "whatsapp": c.get("contact.whatsapp"), "address": address })
         }
@@ -1061,7 +1083,7 @@ async fn section_data(
                    WHERE p.page_type = 'post' AND p.deleted_at IS NULL AND ($3::uuid IS NULL OR p.category_id = $3)
                    ORDER BY COALESCE(p.publish_at, r.published_at) DESC LIMIT $4"#,
                 locale,
-                lang.default,
+                lang.fill(),
                 category,
                 count
             )
@@ -1236,7 +1258,7 @@ async fn promotions(
              AND (cardinality($4::uuid[]) = 0 OR p.id = ANY($4))
            ORDER BY ends_at NULLS LAST, p.id"#,
         lang.locale,
-        lang.default,
+        lang.fill(),
         now,
         only
     )
@@ -1300,6 +1322,7 @@ mod tests {
             locale: "ar",
             default: "fr",
             all: &all,
+            strict: false,
         };
         assert_eq!(
             localize(&content, &lang),
@@ -1309,6 +1332,7 @@ mod tests {
             locale: "en",
             default: "fr",
             all: &all,
+            strict: false,
         };
         assert_eq!(localize(&content, &lang)["title"], json!("Titre"));
     }

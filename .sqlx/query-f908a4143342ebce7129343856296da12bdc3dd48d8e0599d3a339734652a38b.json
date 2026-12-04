@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.code::text AS \"code!\" FROM email_templates e\n           WHERE e.is_active AND e.code NOT LIKE 'staff\\_%'\n             AND NOT EXISTS (SELECT 1 FROM email_template_translations t WHERE t.email_template_id = e.id AND t.locale = $1\n                             AND btrim(t.subject) <> '' AND btrim(t.body_html) <> '')\n           ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f908a4143342ebce7129343856296da12bdc3dd48d8e0599d3a339734652a38b"
+}

@@ -129,7 +129,7 @@ pub(crate) async fn cards(
                   (SELECT COALESCE(mt.alt_text, md.alt_text) FROM media_assets x
                    LEFT JOIN media_asset_translations mt ON mt.media_asset_id = x.id AND mt.locale = $1
                    LEFT JOIN media_asset_translations md ON md.media_asset_id = x.id
-                        AND md.locale = (SELECT code FROM locales WHERE is_default)
+                        AND md.locale = content_fallback($1)
                    WHERE x.id = p.cover_media_id) AS "alt?",
                   COALESCE((SELECT pr.amount_minor FROM prices pr WHERE pr.product_id = p.id AND pr.is_active
                      AND pr.currency = (SELECT code FROM currencies WHERE is_default) AND pr.amount_minor > 0
@@ -153,7 +153,7 @@ pub(crate) async fn cards(
                    WHERE pa.product_id = p.id) AS "amenities!"
            FROM products p
            LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $1
-           LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = content_fallback($1)
            LEFT JOIN media_assets m ON m.id = p.cover_media_id AND m.deleted_at IS NULL AND m.visibility = 'public'
            LEFT JOIN accommodation_types a ON a.product_id = p.id
            LEFT JOIN activities act ON act.product_id = p.id
@@ -165,6 +165,8 @@ pub(crate) async fn cards(
              AND (NOT $3 OR p.is_featured)
              AND ($4::uuid[] IS NULL OR p.id = ANY($4))
              AND COALESCE(t.slug, d.slug) IS NOT NULL
+             -- Strict locales (es, de): only what is published in that language.
+             AND (NOT locale_is_strict($1) OR t.published_at IS NOT NULL)
            ORDER BY p.sort_order, 5"#,
         locale,
         kind.map(ProductKind::as_str),
@@ -299,7 +301,7 @@ pub async fn detail(
                   COALESCE(t.seo_description, d.seo_description) AS "seo_description?"
            FROM products p
            LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $2
-           LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = content_fallback($2)
            WHERE p.id = $1"#,
         id,
         loc
@@ -309,7 +311,8 @@ pub async fn detail(
 
     let alternates = sqlx::query!(
         "SELECT pt.locale, pt.slug FROM product_translations pt JOIN locales l ON l.code = pt.locale
-         WHERE pt.product_id = $1 AND l.is_active ORDER BY l.sort_order",
+         WHERE pt.product_id = $1 AND l.is_public AND (l.publish_mode = 'fallback' OR pt.published_at IS NOT NULL)
+         ORDER BY l.sort_order",
         id
     )
     .fetch_all(db)
@@ -323,7 +326,7 @@ pub async fn detail(
                   (SELECT COALESCE(mt.alt_text, md.alt_text) FROM media_assets x
                    LEFT JOIN media_asset_translations mt ON mt.media_asset_id = x.id AND mt.locale = $2
                    LEFT JOIN media_asset_translations md ON md.media_asset_id = x.id
-                        AND md.locale = (SELECT code FROM locales WHERE is_default)
+                        AND md.locale = content_fallback($2)
                    WHERE x.id = m.id) AS "alt?"
            FROM products p
            JOIN gallery_items gi ON gi.gallery_id = p.gallery_id
@@ -343,7 +346,7 @@ pub async fn detail(
                   (SELECT COALESCE(mt.alt_text, md.alt_text, mt.title, md.title) FROM media_assets x
                    LEFT JOIN media_asset_translations mt ON mt.media_asset_id = x.id AND mt.locale = $2
                    LEFT JOIN media_asset_translations md ON md.media_asset_id = x.id
-                        AND md.locale = (SELECT code FROM locales WHERE is_default)
+                        AND md.locale = content_fallback($2)
                    WHERE x.id = m.id) AS "alt?"
            FROM products p
            JOIN media_assets m ON m.id = p.video_media_id AND m.deleted_at IS NULL AND m.kind = 'video'
@@ -361,7 +364,7 @@ pub async fn detail(
                   COALESCE(t.name, d.name, a.code::text) AS "name!", COALESCE(t.description, d.description) AS "description?"
            FROM product_amenities pa JOIN amenities a ON a.id = pa.amenity_id
            LEFT JOIN amenity_translations t ON t.amenity_id = a.id AND t.locale = $2
-           LEFT JOIN amenity_translations d ON d.amenity_id = a.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN amenity_translations d ON d.amenity_id = a.id AND d.locale = content_fallback($2)
            WHERE pa.product_id = $1 ORDER BY a.amenity_group, a.sort_order"#,
         id,
         loc
@@ -425,7 +428,7 @@ pub async fn detail(
                           pr.kind AS "kind!", COALESCE(t.name, d.name) AS "name?", COALESCE(t.slug, d.slug) AS "slug?"
                    FROM package_items pi JOIN products pr ON pr.id = pi.item_product_id
                    LEFT JOIN product_translations t ON t.product_id = pr.id AND t.locale = $2
-                   LEFT JOIN product_translations d ON d.product_id = pr.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+                   LEFT JOIN product_translations d ON d.product_id = pr.id AND d.locale = content_fallback($2)
                    WHERE pi.package_product_id = $1 ORDER BY pi.day_number NULLS FIRST, pi.sort_order"#,
                 id,
                 loc
@@ -450,7 +453,7 @@ pub async fn detail(
                   COALESCE(t.description, d.description) AS "description?"
            FROM itinerary_steps s
            LEFT JOIN itinerary_step_translations t ON t.itinerary_step_id = s.id AND t.locale = $2
-           LEFT JOIN itinerary_step_translations d ON d.itinerary_step_id = s.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN itinerary_step_translations d ON d.itinerary_step_id = s.id AND d.locale = content_fallback($2)
            WHERE s.product_id = $1 ORDER BY s.day_number, s.sort_order"#,
         id,
         loc
@@ -472,8 +475,11 @@ pub async fn detail(
            JOIN extras e ON e.product_id = pe.extra_product_id
            JOIN products p ON p.id = e.product_id AND p.status = 'published' AND p.deleted_at IS NULL
            LEFT JOIN product_translations t ON t.product_id = e.product_id AND t.locale = $2
-           LEFT JOIN product_translations d ON d.product_id = e.product_id AND d.locale = (SELECT code FROM locales WHERE is_default)
-           WHERE pe.product_id = $1 ORDER BY pe.sort_order"#,
+           LEFT JOIN product_translations d ON d.product_id = e.product_id AND d.locale = content_fallback($2)
+           WHERE pe.product_id = $1
+             -- Extras are shared data: in a strict locale, an untranslated one is not offered.
+             AND (NOT locale_is_strict($2) OR t.name IS NOT NULL)
+           ORDER BY pe.sort_order"#,
         id,
         loc
     )
@@ -504,7 +510,7 @@ pub async fn detail(
                   COALESCE(t.directions, d.directions) AS "directions?"
            FROM places pl
            LEFT JOIN place_translations t ON t.place_id = pl.id AND t.locale = $2
-           LEFT JOIN place_translations d ON d.place_id = pl.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN place_translations d ON d.place_id = pl.id AND d.locale = content_fallback($2)
            WHERE pl.id = COALESCE($3, (SELECT place_id FROM products WHERE id = $1))"#,
         id,
         loc,
@@ -538,7 +544,7 @@ pub async fn detail(
         r#"SELECT COALESCE(t.question, d.question) AS "question!", COALESCE(t.answer, d.answer) AS "answer!"
            FROM faqs f
            LEFT JOIN faq_translations t ON t.faq_id = f.id AND t.locale = $2
-           LEFT JOIN faq_translations d ON d.faq_id = f.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN faq_translations d ON d.faq_id = f.id AND d.locale = content_fallback($2)
            WHERE f.product_id = $1 AND f.is_published AND COALESCE(t.question, d.question) IS NOT NULL
            ORDER BY f.sort_order"#,
         id,
@@ -614,7 +620,7 @@ pub async fn guest_categories(
                   COALESCE(t.name, d.name, g.code::text) AS "name!", COALESCE(t.description, d.description) AS "description?"
            FROM guest_categories g
            LEFT JOIN guest_category_translations t ON t.guest_category_id = g.id AND t.locale = $1
-           LEFT JOIN guest_category_translations d ON d.guest_category_id = g.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN guest_category_translations d ON d.guest_category_id = g.id AND d.locale = content_fallback($1)
            WHERE g.is_active ORDER BY g.sort_order"#,
         locale.as_str()
     )

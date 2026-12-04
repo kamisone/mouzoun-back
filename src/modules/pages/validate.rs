@@ -324,6 +324,95 @@ fn validate_common(
     }
 }
 
+/// Sections and items that `locale` must translate before the page can be published there
+/// (strict locales, `modules::i18n::completeness`): the content of each shown section and item
+/// against the full schema (as the default locale is checked). Sections hidden in that locale,
+/// hidden sections and hidden items do not count. `blocks` are expanded (placements carry their
+/// shared section's content). Paths: `/blocks/3/content/de/title`, `/blocks/3/items/1/content/de/…`.
+/// Missing content of the shown sections and items in `locale`: what the section type requires,
+/// plus every text and list the default locale `def` fills (a translated page never shows a
+/// block in another language, nor a block emptier than the French one).
+pub fn locale_completeness(
+    reg: &SectionRegistry,
+    blocks: &[BlockDraft],
+    locale: &str,
+    def: &str,
+) -> Vec<FieldError> {
+    let empty = Value::Object(Default::default());
+    let mut errors = Vec::new();
+    for (i, block) in blocks.iter().enumerate() {
+        if !block.is_visible || block.hidden_locales.iter().any(|l| l == locale) {
+            continue;
+        }
+        let Some(t) = reg.get(&block.block_type) else {
+            continue;
+        };
+        let compiled = reg.compiled(t);
+        let path = format!("/blocks/{i}");
+        let value = block.content.get(locale).unwrap_or(&empty);
+        let at = format!("{path}/content/{locale}");
+        schema_errors(&compiled.content, value, &at, &mut errors);
+        filled_like(
+            block.content.get(def).unwrap_or(&empty),
+            value,
+            &at,
+            &mut errors,
+        );
+        if let Some(full) = &compiled.item_content {
+            for (j, item) in block
+                .items
+                .iter()
+                .enumerate()
+                .filter(|(_, it)| it.is_visible)
+            {
+                let value = item.content.get(locale).unwrap_or(&empty);
+                let at = format!("{path}/items/{j}/content/{locale}");
+                schema_errors(full, value, &at, &mut errors);
+                filled_like(
+                    item.content.get(def).unwrap_or(&empty),
+                    value,
+                    &at,
+                    &mut errors,
+                );
+            }
+        }
+    }
+    errors
+}
+
+/// `required` errors for each text or list filled in `default` and empty in `value` (same JSON
+/// path), unless the schema already reported it.
+fn filled_like(default: &Value, value: &Value, path: &str, errors: &mut Vec<FieldError>) {
+    let empty = |v: Option<&Value>| match v {
+        None | Some(Value::Null) => true,
+        Some(Value::String(s)) => s.trim().is_empty(),
+        Some(Value::Array(a)) => a.is_empty(),
+        Some(Value::Object(o)) => o.is_empty(),
+        Some(_) => false,
+    };
+    let Value::Object(d) = default else { return };
+    for (k, dv) in d {
+        let p = format!("{path}/{}", escape_pointer(k));
+        let v = value.get(k);
+        match dv {
+            Value::String(s) if !s.trim().is_empty() && empty(v) => {}
+            Value::Array(a) if !a.is_empty() && empty(v) => {}
+            Value::Object(_) => {
+                filled_like(dv, v.unwrap_or(&Value::Null), &p, errors);
+                continue;
+            }
+            _ => continue,
+        }
+        if !errors.iter().any(|e| e.path == p) {
+            errors.push(FieldError::new(
+                p,
+                "required",
+                format!("`{k}` is filled in the default language"),
+            ));
+        }
+    }
+}
+
 /// The default locale must satisfy `required`; other locales may be partial.
 fn validate_content(
     full: &Validator,
@@ -833,7 +922,12 @@ pub fn richtext_html(s: &str) -> String {
         .split("\n\n")
         .map(str::trim)
         .filter(|p| !p.is_empty())
-        .map(|p| format!("<p>{}</p>", p.lines().map(escape).collect::<Vec<_>>().join("<br>")))
+        .map(|p| {
+            format!(
+                "<p>{}</p>",
+                p.lines().map(escape).collect::<Vec<_>>().join("<br>")
+            )
+        })
         .collect()
 }
 

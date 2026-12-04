@@ -43,7 +43,7 @@ pub async fn banners(
                   COALESCE(NULLIF(t.message, ''), d.message) AS "message?", COALESCE(t.cta_label, d.cta_label) AS "cta_label?"
            FROM banners b
            LEFT JOIN banner_translations t ON t.banner_id = b.id AND t.locale = $1
-           LEFT JOIN banner_translations d ON d.banner_id = b.id AND d.locale = (SELECT code FROM locales WHERE is_default)
+           LEFT JOIN banner_translations d ON d.banner_id = b.id AND d.locale = content_fallback($1)
            WHERE b.is_active AND (b.active_period IS NULL OR b.active_period @> $2::timestamptz)
              AND ($3::text IS NULL OR b.placement = $3)
            ORDER BY b.sort_order, b.id"#,

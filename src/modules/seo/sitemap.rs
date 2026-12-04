@@ -1,8 +1,10 @@
 //! Multilingual sitemaps built from the route registry: an index (`/sitemap.xml`) and one file
-//! per content type (`/sitemaps/{name}.xml`, split past 10,000 URLs as `{name}-2.xml`...). One
-//! `<url>` per indexable language version with `xhtml:link` alternates to every indexable version
-//! plus `x-default` (the default language), `<lastmod>` from the content, up to 11 public images.
-//! Files are cached in Redis (`seo:sitemap:*`, 24 h) and dropped by `seo.changed` events.
+//! per public language and content type (`/sitemaps/{locale}/{name}.xml`, split past 10,000 URLs
+//! as `{name}-2.xml`...), so Search Console can be read per language and no URL is in two files.
+//! Each file holds the `<url>` of its language's indexable versions, with `xhtml:link` alternates
+//! to every indexable version plus `x-default` (the default language), `<lastmod>` from the
+//! content, up to 11 public images. Empty files are not listed. Files are cached in Redis
+//! (`seo:sitemap:{name}:{locale}:{page}`, 24 h) and dropped by `seo.changed` events.
 
 use std::{collections::HashMap, fmt::Write as _, time::Duration};
 
@@ -125,7 +127,7 @@ pub fn entry_urls(
         .collect();
     let mut alternates: Vec<(String, String)> = indexable
         .iter()
-        .map(|(l, v)| ((*l).clone(), absolute(base, &v.path)))
+        .map(|(l, v)| (ctx.hreflang(l).to_string(), absolute(base, &v.path)))
         .collect();
     if let Some((_, v)) = indexable.iter().find(|(l, _)| **l == ctx.default_locale) {
         alternates.push(("x-default".into(), absolute(base, &v.path)));
@@ -219,15 +221,28 @@ async fn record_build(state: &AppState) {
     .await;
 }
 
-/// One sitemap file (cached). `None`: no such file (unknown, empty, or past the last page).
-pub async fn file(state: &AppState, name: &str, page: usize) -> AppResult<Option<String>> {
-    let key = format!("{CACHE_PREFIX}{name}:{page}");
+/// One sitemap file of a language (cached). `None`: no such file (unknown or non-public language,
+/// unknown type, empty, or past the last page).
+pub async fn file(
+    state: &AppState,
+    locale: &str,
+    name: &str,
+    page: usize,
+) -> AppResult<Option<String>> {
+    let key = format!("{CACHE_PREFIX}{name}:{locale}:{page}");
     if let Some(xml) = state.cache.get_json::<String>(&key).await {
         return Ok(Some(xml));
     }
     let mut conn = state.db.acquire().await?;
     let ctx = Ctx::load(&mut conn, state.clock.now()).await?;
-    let all = urls(state, &mut conn, &ctx, name).await?;
+    if !ctx.locales.iter().any(|l| l == locale) {
+        return Ok(None);
+    }
+    let all: Vec<UrlEntry> = urls(state, &mut conn, &ctx, name)
+        .await?
+        .into_iter()
+        .filter(|u| u.locale == locale)
+        .collect();
     let Some(chunk) = all.chunks(MAX_URLS).nth(page.saturating_sub(1)) else {
         return Ok(None);
     };
@@ -237,26 +252,28 @@ pub async fn file(state: &AppState, name: &str, page: usize) -> AppResult<Option
     Ok(Some(xml))
 }
 
-/// Pages of every non-empty file with their latest `lastmod`.
+/// Pages of every non-empty file (`{locale}/{name}.xml`) with their latest `lastmod`.
 pub async fn files(
     state: &AppState,
 ) -> AppResult<Vec<(String, Option<DateTime<Utc>>, usize, HashMap<String, usize>)>> {
     let mut conn = state.db.acquire().await?;
     let ctx = Ctx::load(&mut conn, state.clock.now()).await?;
     let mut out = vec![];
-    for name in SITEMAPS {
-        let all = urls(state, &mut conn, &ctx, name).await?;
-        for (i, chunk) in all.chunks(MAX_URLS).enumerate() {
-            let mut per_locale = HashMap::new();
-            for u in chunk {
-                *per_locale.entry(u.locale.clone()).or_insert(0) += 1;
+    for locale in &ctx.locales {
+        for name in SITEMAPS {
+            let all: Vec<UrlEntry> = urls(state, &mut conn, &ctx, name)
+                .await?
+                .into_iter()
+                .filter(|u| &u.locale == locale)
+                .collect();
+            for (i, chunk) in all.chunks(MAX_URLS).enumerate() {
+                out.push((
+                    format!("{locale}/{}", file_name(name, i + 1)),
+                    chunk.iter().filter_map(|u| u.lastmod).max(),
+                    chunk.len(),
+                    HashMap::from([(locale.clone(), chunk.len())]),
+                ));
             }
-            out.push((
-                file_name(name, i + 1),
-                chunk.iter().filter_map(|u| u.lastmod).max(),
-                chunk.len(),
-                per_locale,
-            ));
         }
     }
     Ok(out)

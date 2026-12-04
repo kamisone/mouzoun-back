@@ -9,10 +9,14 @@
 //! the email pipeline can be tried without the HTTP API:
 //! `cargo run --bin seed_dev -- confirm MZ-26-000001` confirms it (→ confirmation email).
 //!
+//! `cargo run --bin seed_dev -- languages` adds the Spanish and German demo state (es public,
+//! de in preview: back/docs/i18n/README.md) to a database seeded before.
+//!
 //! `cargo run --bin seed_dev -- staff <email> <password> <role>` creates or resets a staff
 //! account (development only; e.g. the full-stack tests' E2E_STAFF_EMAIL).
 
 mod categories;
+mod languages;
 mod pages;
 mod seo;
 mod shop;
@@ -93,10 +97,16 @@ async fn main() -> anyhow::Result<()> {
         println!("stay and activity categories: 4, with their demo products");
         return Ok(());
     }
+    if args.as_slice() == ["languages"] {
+        // Adds the Spanish and German demo state to a database seeded before they existed.
+        let token = languages::seed(&pool, &email).await?;
+        print_languages(&token);
+        return Ok(());
+    }
     if let [command, reference] = args.as_slice() {
         if command != "confirm" {
             bail!(
-                "usage: seed_dev [shop | categories | confirm <booking reference> | staff <email> <password> <role>]"
+                "usage: seed_dev [shop | categories | languages | confirm <booking reference> | staff <email> <password> <role>]"
             );
         }
         let id = sqlx::query_scalar!("SELECT id FROM bookings WHERE reference = $1", reference)
@@ -152,11 +162,22 @@ async fn main() -> anyhow::Result<()> {
     println!(
         "seo: an activity and a page renamed (301s), 3 manual redirects, 10 rows in the 404 log"
     );
+    let token = languages::seed(&pool, &email).await?;
+    print_languages(&token);
     let reference = demo_booking(&pool, today).await?;
     println!(
         "demo booking {reference} (pending): confirm it with `cargo run --bin seed_dev -- confirm {reference}`"
     );
     Ok(())
+}
+
+fn print_languages(token: &str) {
+    println!(
+        "languages: es public (home, 2 activities, 1 stay published; 1 activity to publish, 1 package incomplete, 1 page \"fr modifié\")"
+    );
+    println!(
+        "languages: de not public (1 activity published in German); preview: /de?mz_preview={token}"
+    );
 }
 
 /// Two nights in a nomad tent in two weeks, for Amina (French).

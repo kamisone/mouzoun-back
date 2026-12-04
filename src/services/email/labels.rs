@@ -1,7 +1,8 @@
 //! Fixed wording of the code-defined parts of an email (layout footer, booking summary,
 //! cancellation policy, guest counts). Template bodies themselves are edited in the admin.
 //!
-//! Languages without an entry here use English wording (add one when adding a locale).
+//! Languages without an entry here use English wording (add one when adding a locale; German
+//! and Spanish wording is to be reviewed by a native speaker, back/docs/i18n/README.md).
 
 use serde::Serialize;
 use serde_json::Value;
@@ -39,6 +40,36 @@ pub fn labels(locale: &str) -> Labels {
             due_on: "avant le",
             cancellation_policy: "Conditions d'annulation",
             phone: "Téléphone",
+        },
+        "de" => Labels {
+            reference: "Buchungsnummer",
+            arrival: "Anreise",
+            departure: "Abreise",
+            guests: "Gäste",
+            details: "Ihre Buchung",
+            discount: "Rabatt",
+            taxes: "Steuern",
+            total: "Gesamt",
+            paid: "Bereits bezahlt",
+            balance: "Restbetrag",
+            due_on: "bis",
+            cancellation_policy: "Stornierungsbedingungen",
+            phone: "Telefon",
+        },
+        "es" => Labels {
+            reference: "Referencia",
+            arrival: "Llegada",
+            departure: "Salida",
+            guests: "Viajeros",
+            details: "Tu reserva",
+            discount: "Descuento",
+            taxes: "Impuestos",
+            total: "Total",
+            paid: "Ya pagado",
+            balance: "Pendiente de pago",
+            due_on: "antes del",
+            cancellation_policy: "Condiciones de cancelación",
+            phone: "Teléfono",
         },
         "ar" => Labels {
             reference: "المرجع",
@@ -84,6 +115,19 @@ pub fn guests_label(adults: i64, children: i64, infants: i64, locale: &str) -> S
                 format!("{n} {word}{}", if n > 1 { "s" } else { "" })
             }
             "ar" => format!("{}: {n}", ["البالغون", "الأطفال", "الرضع"][kind]),
+            "de" => {
+                let (one, many) = [
+                    ("Erwachsener", "Erwachsene"),
+                    ("Kind", "Kinder"),
+                    ("Kleinkind", "Kleinkinder"),
+                ][kind];
+                format!("{n} {}", if n == 1 { one } else { many })
+            }
+            "es" => {
+                let (one, many) =
+                    [("adulto", "adultos"), ("niño", "niños"), ("bebé", "bebés")][kind];
+                format!("{n} {}", if n == 1 { one } else { many })
+            }
             _ => {
                 let (one, many) = [
                     ("adult", "adults"),
@@ -107,6 +151,8 @@ pub fn nights_label(nights: i64, locale: &str) -> String {
             3..=10 => format!("{nights} ليالٍ"),
             _ => format!("{nights} ليلة"),
         },
+        "de" => format!("{nights} {}", if nights == 1 { "Nacht" } else { "Nächte" }),
+        "es" => format!("{nights} noche{}", if nights == 1 { "" } else { "s" }),
         _ => format!("{nights} night{}", if nights == 1 { "" } else { "s" }),
     }
 }
@@ -121,6 +167,15 @@ pub fn participants_label(count: i64, locale: &str) -> String {
             3..=10 => format!("{count} مشاركين"),
             _ => format!("{count} مشاركًا"),
         },
+        "de" => format!(
+            "{count} {}",
+            if count == 1 {
+                "Teilnehmer"
+            } else {
+                "Teilnehmende"
+            }
+        ),
+        "es" => format!("{count} participante{}", if count == 1 { "" } else { "s" }),
         _ => format!("{count} participant{}", if count == 1 { "" } else { "s" }),
     }
 }
@@ -157,6 +212,14 @@ pub fn policy_lines(rules: &Value, locale: &str) -> Vec<String> {
                     "الإلغاء قبل {} على الأقل من الوصول: {refund}",
                     duration(hours, locale)
                 ),
+                "de" => format!(
+                    "Stornierung mindestens {} vor der Anreise: {refund}",
+                    duration(hours, locale)
+                ),
+                "es" => format!(
+                    "Cancelación con al menos {} de antelación: {refund}",
+                    duration(hours, locale)
+                ),
                 _ => format!(
                     "Cancellation at least {} before arrival: {refund}",
                     duration(hours, locale)
@@ -175,6 +238,16 @@ pub fn policy_lines(rules: &Value, locale: &str) -> Vec<String> {
                     duration(h, locale)
                 ),
                 ("ar", None) => format!("الإلغاء: {refund}"),
+                ("de", Some(h)) => format!(
+                    "Stornierung weniger als {} vor der Anreise: {refund}",
+                    duration(h, locale)
+                ),
+                ("de", None) => format!("Stornierung: {refund}"),
+                ("es", Some(h)) => format!(
+                    "Cancelación con menos de {} de antelación: {refund}",
+                    duration(h, locale)
+                ),
+                ("es", None) => format!("Cancelación: {refund}"),
                 (_, Some(h)) => format!(
                     "Cancellation less than {} before arrival: {refund}",
                     duration(h, locale)
@@ -195,6 +268,12 @@ fn refund(percent: i64, locale: &str) -> String {
         ("ar", 0) => "لا يوجد استرداد".into(),
         ("ar", 100) => "استرداد كامل المبلغ".into(),
         ("ar", p) => format!("استرداد {p}٪"),
+        ("de", 0) => "keine Erstattung".into(),
+        ("de", 100) => "volle Erstattung".into(),
+        ("de", p) => format!("{p}\u{a0}% Erstattung"),
+        ("es", 0) => "sin reembolso".into(),
+        ("es", 100) => "reembolso íntegro".into(),
+        ("es", p) => format!("reembolso del {p}\u{a0}%"),
         (_, 0) => "no refund".into(),
         (_, 100) => "full refund".into(),
         (_, p) => format!("{p}% refund"),
@@ -220,6 +299,10 @@ fn duration(hours: i64, locale: &str) -> String {
             3..=10 => format!("{n} ساعات"),
             _ => format!("{n} ساعة"),
         },
+        ("de", true) => format!("{n} {}", if n == 1 { "Tag" } else { "Tage" }),
+        ("de", false) => format!("{n} Stunden"),
+        ("es", true) => format!("{n} día{}", if n == 1 { "" } else { "s" }),
+        ("es", false) => format!("{n}\u{a0}h"),
         (_, true) => format!("{n} day{}", if n == 1 { "" } else { "s" }),
         (_, false) => format!("{n} hours"),
     }
@@ -229,6 +312,8 @@ fn base(locale: &str) -> &str {
     match locale.split(['-', '_']).next().unwrap_or("") {
         "fr" => "fr",
         "ar" => "ar",
+        "de" => "de",
+        "es" => "es",
         _ => "en",
     }
 }
@@ -245,6 +330,10 @@ mod tests {
         assert_eq!(guests_label(2, 1, 0, "ar"), "البالغون: 2، الأطفال: 1");
         assert_eq!(nights_label(2, "ar"), "ليلتان");
         assert_eq!(nights_label(1, "fr"), "1 nuit");
+        assert_eq!(guests_label(2, 1, 0, "de"), "2 Erwachsene, 1 Kind");
+        assert_eq!(guests_label(1, 2, 0, "es"), "1 adulto, 2 niños");
+        assert_eq!(nights_label(3, "de"), "3 Nächte");
+        assert_eq!(nights_label(1, "es"), "1 noche");
     }
 
     #[test]
@@ -265,6 +354,14 @@ mod tests {
         assert_eq!(
             policy_lines(&rules, "fr")[0],
             "Annulation au moins 7 jours avant l'arrivée : remboursement intégral"
+        );
+        assert_eq!(
+            policy_lines(&rules, "de")[2],
+            "Stornierung weniger als 2 Tage vor der Anreise: keine Erstattung"
+        );
+        assert_eq!(
+            policy_lines(&rules, "es")[1],
+            "Cancelación con al menos 2 días de antelación: reembolso del 50\u{a0}%"
         );
         assert!(policy_lines(&Value::Null, "fr").is_empty());
     }

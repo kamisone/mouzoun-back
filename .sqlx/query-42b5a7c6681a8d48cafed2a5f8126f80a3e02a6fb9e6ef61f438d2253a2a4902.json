@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO page_revisions (id, page_id, revision_number, status, snapshot, published_at, published_by,\n                                         note, created_by, locales)\n             VALUES ($1, $2, $3, 'published', $4, $5, $6, $7, $6, $8)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Jsonb",
+        "Timestamptz",
+        "Uuid",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "42b5a7c6681a8d48cafed2a5f8126f80a3e02a6fb9e6ef61f438d2253a2a4902"
+}
