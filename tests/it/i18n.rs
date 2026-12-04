@@ -1026,6 +1026,12 @@ async fn a_language_launches_only_once_its_checklist_passes_and_can_be_withdrawn
         missing.contains(&"emails".to_string()) && missing.contains(&"home".to_string()),
         "{missing:?}"
     );
+    for code in ["es", "de"] {
+        assert!(
+            !blocking(&app, code).await.contains(&"settings".to_string()),
+            "0041 fills the site texts in {code}"
+        );
+    }
     let (st, body) = app
         .admin(Method::POST, "/v1/admin/locales/es/launch", None)
         .await;

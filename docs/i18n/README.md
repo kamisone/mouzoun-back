@@ -6,7 +6,7 @@ formatting), `front/server/middleware/locale-gate.ts` (public languages, root `/
 withdrawal), `front/server/plugins/locale-preview.ts`, `front/app/plugins/public-locales.ts`,
 `front/app/composables/usePublicLocales.ts` and `useAdminLocales.ts`.
 Migrations `0037_locales_strict`, `0038_locale_preview_links`, `0039_email_locale_fallback`,
-`0040_email_es_de`.
+`0040_email_es_de`, `0041_site_texts_es_de` (tagline and address in es/de, only where empty).
 Permissions: `locales.manage` (super_admin, manager) for Langues; `content.read` for Traductions
 and E-mails (read); publishing a translation needs the entity's own publish permission
 (`products.write`, `shop.catalog`, `content.publish`); editing emails needs `content.publish`.
@@ -192,6 +192,7 @@ is a `[seed]` placeholder in the language, never for production.
   return statuses (`services/shop/emails.rs`);
 - the 45 customer email templates of `0040_email_es_de` (Admin › E-mails, "Envoyer un test" to
   see each one), and the order legal footer `services/email/templates/order_legal.html`.
+- the tagline and address of `0041_site_texts_es_de` (no admin screen yet for site texts).
 
 **With the company's lawyer**: selling to consumers on a Spanish or German page while the terms of
 sale and legal notices exist in French and English only (today the shop ships to France only;
