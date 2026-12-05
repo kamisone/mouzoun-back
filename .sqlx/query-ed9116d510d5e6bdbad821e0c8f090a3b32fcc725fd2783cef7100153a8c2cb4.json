@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM media_references WHERE entity_type = 'page_section' AND entity_id = $1 AND field = 'html'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ed9116d510d5e6bdbad821e0c8f090a3b32fcc725fd2783cef7100153a8c2cb4"
+}

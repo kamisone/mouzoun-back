@@ -33,7 +33,10 @@ pub const ALLOWED_ORIGIN: &str = "https://mouzoun.test";
 pub struct TestApp {
     pub router: Router,
     pub db: PgPool,
+    /// The public bucket.
     pub storage: Arc<InMemoryStorage>,
+    /// The private bucket (invoices, private files).
+    pub private_storage: Arc<InMemoryStorage>,
     pub admin_token: String,
     pub state: AppState,
 }
@@ -59,6 +62,7 @@ pub fn test_config() -> Config {
         admin_password: None,
         storage: StorageConfig {
             bucket: "test-bucket".into(),
+            private_bucket: Some("test-private".into()),
             public_base_url: "https://cdn.test".into(),
             credentials: GcsCredentials::ApplicationDefault,
         },
@@ -121,17 +125,24 @@ impl TestApp {
         let cache = Cache::connect(&config.redis_url, format!("test:{}", Uuid::new_v4()))
             .await
             .expect("redis");
-        let storage = Arc::new(InMemoryStorage::new());
+        let storage = Arc::new(InMemoryStorage::named("test-bucket"));
+        let private_storage = Arc::new(InMemoryStorage::named("test-private"));
 
         let admin_id = create_user(&db, "admin@test.ma", "x", true, Some("super_admin")).await;
         let admin_token = jwt::issue(JWT_SECRET, admin_id, true, 60).unwrap();
 
-        let state = AppState::new(config, db.clone(), cache, storage.clone());
+        let state = AppState::new(
+            config,
+            db.clone(),
+            cache,
+            mouzoun_api::infra::storage::Buckets::new(storage.clone(), private_storage.clone()),
+        );
         state.sections.sync(&db).await.expect("section types");
         Self {
             router: web::router(state.clone()),
             db,
             storage,
+            private_storage,
             admin_token,
             state,
         }

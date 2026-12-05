@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_assets m\n         SET search_text = media_search_text(concat_ws(' ',\n             m.original_filename,\n             (SELECT string_agg(concat_ws(' ', t.alt_text, t.title, t.caption), ' ')\n              FROM media_asset_translations t WHERE t.media_asset_id = m.id),\n             (SELECT string_agg(tt.name, ' ')\n              FROM media_tags mt JOIN tag_translations tt ON tt.tag_id = mt.tag_id\n              WHERE mt.media_id = m.id),\n             m.credit))\n         WHERE m.id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cea5739a154bbab7dc06cd1b27fb9f52fc9dea71a2e926ccb79b1b31ad117076"
+}

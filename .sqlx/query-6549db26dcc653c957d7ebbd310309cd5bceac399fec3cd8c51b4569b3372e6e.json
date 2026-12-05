@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM content_block_refs WHERE ref_type = 'media' AND ref_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6549db26dcc653c957d7ebbd310309cd5bceac399fec3cd8c51b4569b3372e6e"
+}

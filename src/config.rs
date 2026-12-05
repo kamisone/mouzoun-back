@@ -402,10 +402,13 @@ pub struct WorkerConfig {
 /// Google Cloud Storage settings.
 #[derive(Clone)]
 pub struct StorageConfig {
-    /// The media bucket, with fine-grained access control: every object gets its own ACL at
-    /// upload, `public-read` (site photos) or `private` (files tied to a person, only reachable
-    /// through short-lived signed URLs).
+    /// The public media bucket, with fine-grained access control: every object gets its own ACL
+    /// at upload, `public-read` (site photos) or `private` (uploads waiting for the media worker,
+    /// and private files while no private bucket is configured).
     pub bucket: String,
+    /// `GCS_PRIVATE_BUCKET_NAME`: invoices, personal and internal files, never public. Empty:
+    /// private files stay in `bucket` with a `private` ACL.
+    pub private_bucket: Option<String>,
     /// Base URL used to build public file URLs (e.g. a CDN domain in front of the bucket).
     pub public_base_url: String,
     pub credentials: GcsCredentials,
@@ -435,13 +438,15 @@ impl fmt::Debug for StorageConfig {
         };
         f.debug_struct("StorageConfig")
             .field("bucket", &self.bucket)
+            .field("private_bucket", &self.private_bucket)
             .field("public_base_url", &self.public_base_url)
             .field("credentials", &creds)
             .finish()
     }
 }
 
-/// Upload rules and lifetimes for the media module.
+/// Upload rules and lifetimes for the media module. The per-kind limits are settings
+/// (`media.max_*_mb`); these are the hard ceilings of the upload route (and of nginx).
 #[derive(Clone, Debug)]
 pub struct MediaConfig {
     /// Images and documents.
@@ -575,11 +580,7 @@ impl Config {
 impl StorageConfig {
     fn from_env() -> Result<Self> {
         let bucket = required("GCS_BUCKET_NAME")?;
-        if optional("GCS_PRIVATE_BUCKET_NAME").is_some() {
-            tracing::warn!(
-                "GCS_PRIVATE_BUCKET_NAME is no longer used: private files live in GCS_BUCKET_NAME with a private ACL"
-            );
-        }
+        let private_bucket = optional("GCS_PRIVATE_BUCKET_NAME").filter(|b| *b != bucket);
         let public_base_url = optional("GCS_PUBLIC_BASE_URL")
             .unwrap_or_else(|| format!("https://storage.googleapis.com/{bucket}"))
             .trim_end_matches('/')
@@ -598,6 +599,7 @@ impl StorageConfig {
 
         Ok(Self {
             bucket,
+            private_bucket,
             public_base_url,
             credentials,
         })
@@ -607,8 +609,8 @@ impl StorageConfig {
 impl MediaConfig {
     fn from_env() -> Result<Self> {
         Ok(Self {
-            max_upload_bytes: parse_or("MEDIA_MAX_UPLOAD_BYTES", 15 * 1024 * 1024)?,
-            max_video_bytes: parse_or("MEDIA_MAX_VIDEO_BYTES", 100 * 1024 * 1024)?,
+            max_upload_bytes: parse_or("MEDIA_MAX_UPLOAD_BYTES", 40 * 1024 * 1024)?,
+            max_video_bytes: parse_or("MEDIA_MAX_VIDEO_BYTES", 200 * 1024 * 1024)?,
             download_url_ttl: Duration::from_secs(parse_or(
                 "MEDIA_DOWNLOAD_URL_TTL_SECS",
                 15 * 60,
@@ -739,6 +741,7 @@ mod tests {
             admin_password: None,
             storage: StorageConfig {
                 bucket: "b".into(),
+                private_bucket: None,
                 public_base_url: "https://storage.googleapis.com/b".into(),
                 credentials: GcsCredentials::ApplicationDefault,
             },

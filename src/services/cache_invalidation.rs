@@ -27,6 +27,8 @@ pub const MENUS_PREFIX: &str = "menus:";
 pub const PAGES_PREFIX: &str = "pages:";
 pub const AVAILABILITY_PREFIX: &str = "availability:";
 pub const I18N_PREFIX: &str = "i18n:";
+/// Resolved media (`media:<id>:<version>:<locale>`, see `modules::media::resolve`).
+pub const MEDIA_PREFIX: &str = "media:";
 /// Shop lists and product pages (inside `catalog:`, so product changes reach them too).
 pub const SHOP_CATALOG_PREFIX: &str = "catalog:shop:";
 

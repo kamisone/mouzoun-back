@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_jobs (media_id, kind, version) VALUES ($1, $2, $3)\n         ON CONFLICT (media_id, kind) WHERE status IN ('queued', 'running') DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1c4f5cfb19c984166a35e87d090f5c84b4531fdcfe8f3f4bb8f5dd2384d77d0c"
+}

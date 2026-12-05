@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE product_variant_media m SET media_id = $2 FROM product_variants v\n               WHERE v.id = m.variant_id AND m.media_id = $1\n                 AND NOT EXISTS (SELECT 1 FROM product_variant_media x WHERE x.variant_id = m.variant_id AND x.media_id = $2)\n               RETURNING v.product_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "product_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ebb769fba4406bcefa0a489cc9424ef93fc2d2713e601186b7a467c63db7c91f"
+}

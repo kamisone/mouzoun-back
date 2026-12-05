@@ -35,11 +35,21 @@ pub fn registry(
     pool: &PgPool,
     cache: &Cache,
     mailer: &Mailer,
-    storage: Option<crate::infra::storage::SharedStorage>,
+    storage: Option<crate::infra::storage::Buckets>,
 ) -> Registry {
     Registry::new()
         .register(Arc::new(EmailHandler::new(pool.clone(), mailer.clone())))
         .register(Arc::new(CacheInvalidationHandler::new(cache.clone())))
+        .register(Arc::new(
+            crate::modules::media::cache::MediaCacheHandler::new(pool.clone(), cache.clone()),
+        ))
+        .register(Arc::new(
+            crate::modules::media::licences::LicenceEmailHandler::new(
+                pool.clone(),
+                mailer.clone(),
+                mailer.settings().public_site_url.clone(),
+            ),
+        ))
         .register(Arc::new(crate::modules::seo::SeoCacheHandler::new(
             pool.clone(),
             cache.clone(),
@@ -55,7 +65,10 @@ pub fn registry(
             ),
         ))
         .register(Arc::new(
-            crate::services::shop::emails::InvoiceHandler::new(pool.clone(), storage),
+            crate::services::shop::emails::InvoiceHandler::new(
+                pool.clone(),
+                storage.map(|b| b.private),
+            ),
         ))
         // Stored provider events are parsed the Stripe way (the fake provider sends the same).
         .register(Arc::new(

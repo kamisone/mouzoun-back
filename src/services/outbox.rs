@@ -206,6 +206,18 @@ pub enum Event {
     LocalesChanged {
         code: String,
     },
+    /// A media file finished processing (new upload or replaced file): `media::runner`.
+    MediaReady {
+        media_id: Uuid,
+    },
+    /// A media file's variants or texts changed: caches showing it are dropped.
+    MediaUpdated {
+        media_id: Uuid,
+    },
+    /// Weekly: licences of media files end within 30 days (`week` = `2026-W49`, the dedupe key).
+    MediaLicencesExpiring {
+        week: String,
+    },
     /// Shop events (orders, stock, carts, provider webhooks): see [`crate::services::shop::events`].
     Shop(crate::services::shop::events::ShopEvent),
 }
@@ -313,6 +325,9 @@ pub mod types {
     pub const CONTENT_CHANGED: &str = "content.changed";
     pub const SEO_CHANGED: &str = "seo.changed";
     pub const LOCALES_CHANGED: &str = "locales.changed";
+    pub const MEDIA_READY: &str = "media.ready";
+    pub const MEDIA_UPDATED: &str = "media.updated";
+    pub const MEDIA_LICENCES_EXPIRING: &str = "media.licences_expiring";
 }
 
 impl Event {
@@ -362,6 +377,9 @@ impl Event {
             Self::ContentChanged { .. } => CONTENT_CHANGED,
             Self::SeoChanged { .. } => SEO_CHANGED,
             Self::LocalesChanged { .. } => LOCALES_CHANGED,
+            Self::MediaReady { .. } => MEDIA_READY,
+            Self::MediaUpdated { .. } => MEDIA_UPDATED,
+            Self::MediaLicencesExpiring { .. } => MEDIA_LICENCES_EXPIRING,
             Self::Shop(e) => e.event_type(),
         }
     }
@@ -574,6 +592,14 @@ impl Event {
                 json!({ "redirects": redirects, "sitemaps": sitemaps }),
             ),
             Self::LocalesChanged { code } => ("locale", code.clone(), json!({ "code": code })),
+            Self::MediaReady { media_id } | Self::MediaUpdated { media_id } => (
+                "media_asset",
+                media_id.to_string(),
+                json!({ "media_id": media_id }),
+            ),
+            Self::MediaLicencesExpiring { week } => {
+                ("media_licences", week.clone(), json!({ "week": week }))
+            }
             Self::Shop(e) => e.parts(),
         }
     }

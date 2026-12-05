@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE product_option_values v SET swatch_media_id = $2 FROM product_options o\n               WHERE o.id = v.option_id AND v.swatch_media_id = $1 RETURNING o.product_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "product_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "35b1f6aa6b15138d0847dcce513b1ad206169efb04438a66bc93597852b7a5df"
+}

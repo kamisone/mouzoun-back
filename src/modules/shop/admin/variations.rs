@@ -237,6 +237,15 @@ async fn save(
     )
     .execute(&mut *tx)
     .await?;
+    {
+        use crate::modules::media::usages::{IMAGE, check_fields};
+        let fields: Vec<(Option<Uuid>, &[&str], &str)> = a
+            .values
+            .iter()
+            .map(|v| (v.swatch_media_id, IMAGE, "Image de la valeur"))
+            .collect();
+        check_fields(&mut tx, &fields).await?;
+    }
     let mut codes = HashSet::new();
     for (i, v) in a.values.iter().enumerate() {
         let label = v.labels.get(&main).map(|l| l.trim()).unwrap_or("");

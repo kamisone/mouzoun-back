@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_assets SET folder_id = $2 WHERE folder_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9d53a37fcc87e2d87826407759110b42b702a7330f6f2657ecdc0ca19c41eab4"
+}

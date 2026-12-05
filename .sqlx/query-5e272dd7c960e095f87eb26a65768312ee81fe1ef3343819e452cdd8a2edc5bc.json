@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE tree AS (\n               SELECT id, parent_id, name, sort_order, 1 AS depth FROM media_folders WHERE parent_id IS NULL\n               UNION ALL\n               SELECT f.id, f.parent_id, f.name, f.sort_order, t.depth + 1\n               FROM media_folders f JOIN tree t ON f.parent_id = t.id)\n           SELECT t.id AS \"id!\", t.parent_id, t.name AS \"name!\", t.sort_order AS \"sort_order!\", t.depth AS \"depth!\",\n                  (SELECT count(*) FROM media_assets m WHERE m.folder_id = t.id AND m.deleted_at IS NULL) AS \"count!\"\n           FROM tree t ORDER BY t.depth, t.sort_order, lower(t.name)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "parent_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "sort_order!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "depth!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "5e272dd7c960e095f87eb26a65768312ee81fe1ef3343819e452cdd8a2edc5bc"
+}

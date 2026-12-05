@@ -345,6 +345,12 @@ async fn apply(
             _ => Vec::new(),
         };
         repo::write_refs(conn, b.id, &refs).await?;
+        repo::write_html_media_refs(
+            conn,
+            b.id,
+            &serde_json::to_string(&(&b.settings, &b.content)).unwrap_or_default(),
+        )
+        .await?;
     }
     repo::soft_delete_others(conn, page.id, &block_ids, user).await?;
     if let Some(texts) = &texts {
@@ -352,6 +358,19 @@ async fn apply(
             Mode::Edit(staff) => staff.actor(),
             Mode::Restore => Actor::system(),
         };
+        {
+            let fields: Vec<(Option<Uuid>, &[&str], &str)> = texts
+                .values()
+                .map(|t| {
+                    (
+                        t.og_media_id,
+                        crate::modules::media::usages::IMAGE,
+                        "Image de partage",
+                    )
+                })
+                .collect();
+            crate::modules::media::usages::check_fields(conn, &fields).await?;
+        }
         write_texts(conn, &actor, page.id, texts).await?;
     }
     let version = sqlx::query_scalar!(
@@ -445,6 +464,31 @@ async fn restricted_ref_errors(
         .await?
         .into_iter()
         .map(|r| (r.id, r.scope)),
+    );
+    found.extend(
+        sqlx::query!(
+            "SELECT id, kind, status, deleted_at IS NOT NULL AS \"trashed!\", visibility
+             FROM media_assets WHERE id = ANY($1)",
+            &ids("media")
+        )
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .map(|r| {
+            let state = if r.trashed {
+                "unusable:Ce fichier est dans la corbeille.".to_string()
+            } else if r.status == "uploading" || r.status == "processing" {
+                "unusable:Ce fichier est encore en cours de traitement.".to_string()
+            } else if r.status == "failed" {
+                "unusable:Ce fichier n'a pas pu être traité.".to_string()
+            } else if r.visibility == "private" {
+                "unusable:Ce fichier est privé : il ne peut pas être montré sur le site."
+                    .to_string()
+            } else {
+                r.kind
+            };
+            (r.id, state)
+        }),
     );
     Ok(validate::restricted_errors(&refs, &found))
 }
@@ -1678,6 +1722,12 @@ pub async fn shared_save(
     }
     repo::upsert_block(&mut tx, BlockOwner::Library, &block, 0, Some(staff.id)).await?;
     repo::write_refs(&mut tx, block.id, &validate::block_refs(t, &block)).await?;
+    repo::write_html_media_refs(
+        &mut tx,
+        block.id,
+        &serde_json::to_string(&(&block.settings, &block.content)).unwrap_or_default(),
+    )
+    .await?;
     // Every page that shows it now differs from its published revision.
     let pages = sqlx::query_scalar!(
         "UPDATE pages SET has_unpublished_changes = true
@@ -1855,6 +1905,20 @@ pub async fn create_page(
     )
     .execute(&mut *tx)
     .await?;
+    {
+        let fields: Vec<(Option<Uuid>, &[&str], &str)> = input
+            .translations
+            .values()
+            .map(|t| {
+                (
+                    t.og_media_id,
+                    crate::modules::media::usages::IMAGE,
+                    "Image de partage",
+                )
+            })
+            .collect();
+        crate::modules::media::usages::check_fields(&mut tx, &fields).await?;
+    }
     repo::write_page_texts(&mut tx, id, &input.translations).await?;
     audit::record(
         &mut tx,

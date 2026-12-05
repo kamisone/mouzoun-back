@@ -15,15 +15,26 @@
 #   4. waits for /health/ready — the release runs its DB migrations while booting
 #   5. points nginx to the new release (graceful reload: in-flight requests finish)
 #   6. drains and stops the previous release, prunes old images
+#   7. replaces the media worker container with the release's media image (--media-image),
+#      after the new release has migrated the database
 #
 # Any failure before step 5 leaves the current release serving untouched and fails the job.
 # Every path/port can be overridden through the environment (used to test the script locally).
 
 set -Eeuo pipefail
 
-IMAGE="${1:?usage: deploy.sh <image:tag> [--env-stdin]}"
+IMAGE="${1:?usage: deploy.sh <image:tag> [--env-stdin] [--media-image <image:tag>]}"
+shift
 ENV_FROM_STDIN=false
-[ "${2:-}" = "--env-stdin" ] && ENV_FROM_STDIN=true
+MEDIA_IMAGE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --env-stdin) ENV_FROM_STDIN=true ;;
+    --media-image) MEDIA_IMAGE="${2:?--media-image needs an image}"; shift ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 RELEASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 PREFIX="${PREFIX:-mouzoun}"
@@ -294,9 +305,29 @@ if [ "$ACTIVE" != "none" ] && container_exists "$OLD_CONTAINER"; then
   docker rm "$OLD_CONTAINER" >/dev/null || true
 fi
 
-# Keep the last KEEP_IMAGES images of this repository (fast rollback), drop the rest.
-REPO="${IMAGE%:*}"
-docker images "$REPO" --format '{{.Repository}}:{{.Tag}}' | tail -n +"$((KEEP_IMAGES + 1))" |
-  while read -r old_image; do docker rmi "$old_image" >/dev/null 2>&1 || true; done
+# 7. Media worker: one container, replaced (jobs are leased in the database: a job cut short is
+# taken again by the new worker). It stops after the jobs in progress (up to 2 minutes).
+MEDIA_CONTAINER="$PREFIX-media-worker"
+if [ -n "$MEDIA_IMAGE" ]; then
+  if ! docker image inspect "$MEDIA_IMAGE" >/dev/null 2>&1; then
+    log "pulling $MEDIA_IMAGE"
+    docker pull -q "$MEDIA_IMAGE" >/dev/null
+  fi
+  log "starting $MEDIA_CONTAINER ($MEDIA_IMAGE)"
+  docker stop -t 120 "$MEDIA_CONTAINER" >/dev/null 2>&1 || true
+  docker rm -f "$MEDIA_CONTAINER" >/dev/null 2>&1 || true
+  docker run -d --name "$MEDIA_CONTAINER" --network "$NETWORK" --restart unless-stopped --init \
+    --env-file "$API_ENV_FILE" --stop-timeout 120 --log-opt max-size=20m --log-opt max-file=5 \
+    "$MEDIA_IMAGE" >/dev/null
+else
+  log "WARNING: no --media-image: uploads stay 'processing' until a media worker runs"
+fi
+
+# Keep the last KEEP_IMAGES images of each repository (fast rollback), drop the rest.
+for image in "$IMAGE" ${MEDIA_IMAGE:+"$MEDIA_IMAGE"}; do
+  REPO="${image%:*}"
+  docker images "$REPO" --format '{{.Repository}}:{{.Tag}}' | tail -n +"$((KEEP_IMAGES + 1))" |
+    while read -r old_image; do docker rmi "$old_image" >/dev/null 2>&1 || true; done
+done
 
 log "done: $NEW_CONTAINER is live"

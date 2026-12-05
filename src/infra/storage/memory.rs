@@ -25,6 +25,7 @@ struct StoredObject {
     content_type: String,
     acl: Option<ObjectAcl>,
     cache_control: Option<String>,
+    content_disposition: Option<String>,
 }
 
 /// What the API wrote for one object (assertions in tests).
@@ -34,6 +35,7 @@ pub struct StoredMeta {
     pub content_type: String,
     pub acl: Option<ObjectAcl>,
     pub cache_control: Option<String>,
+    pub content_disposition: Option<String>,
 }
 
 impl InMemoryStorage {
@@ -54,7 +56,22 @@ impl InMemoryStorage {
             content_type: o.content_type.clone(),
             acl: o.acl,
             cache_control: o.cache_control.clone(),
+            content_disposition: o.content_disposition.clone(),
         })
+    }
+
+    /// Keys starting with `prefix`, sorted (assertions in tests).
+    pub fn keys_with_prefix(&self, prefix: &str) -> Vec<String> {
+        let mut keys: Vec<String> = self
+            .objects
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|k| k.starts_with(prefix))
+            .cloned()
+            .collect();
+        keys.sort();
+        keys
     }
 
     pub fn contains(&self, key: &str) -> bool {
@@ -80,6 +97,7 @@ impl ObjectStorage for InMemoryStorage {
                 content_type: options.content_type.clone(),
                 acl: Some(options.acl),
                 cache_control: options.cache_control.clone(),
+                content_disposition: options.content_disposition.clone(),
             },
         );
         Ok(())
@@ -92,6 +110,28 @@ impl ObjectStorage for InMemoryStorage {
         _download_filename: Option<&str>,
     ) -> Result<String, StorageError> {
         Ok(format!("memory://download/{key}?signed=1"))
+    }
+
+    async fn get(&self, key: &str) -> Result<Option<Bytes>, StorageError> {
+        Ok(self
+            .objects
+            .lock()
+            .unwrap()
+            .get(key)
+            .map(|o| o.bytes.clone()))
+    }
+
+    async fn list(&self, prefix: &str) -> Result<Vec<String>, StorageError> {
+        let mut keys: Vec<String> = self
+            .objects
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|k| k.starts_with(prefix))
+            .cloned()
+            .collect();
+        keys.sort();
+        Ok(keys)
     }
 
     async fn head(&self, key: &str) -> Result<Option<ObjectMeta>, StorageError> {

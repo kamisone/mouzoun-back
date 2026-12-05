@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gallery_items g SET media_id = $2 WHERE g.media_id = $1\n             AND NOT EXISTS (SELECT 1 FROM gallery_items x WHERE x.gallery_id = g.gallery_id AND x.media_id = $2)\n           RETURNING g.gallery_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "gallery_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "131236bbeba01cf95cceea56e15c436df91b35d82c494ccf9899d39592a0b075"
+}

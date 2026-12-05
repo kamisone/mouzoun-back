@@ -1,0 +1,154 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, m.folder_id, m.is_decorative, m.credit, m.license, m.license_expires_at, m.source_url,\n                  m.focal_x::float8 AS \"focal_x?\", m.focal_y::float8 AS \"focal_y?\", m.taken_at, m.camera,\n                  m.checksum_sha256, m.version, m.pending_version, m.pending_filename, m.replaced_at,\n                  rb.full_name AS \"replaced_by?\", m.updated_at, m.variants, m.size_bytes, m.has_alpha, m.is_animated,\n                  m.processed_at\n           FROM media_assets m LEFT JOIN users rb ON rb.id = m.replaced_by WHERE m.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "folder_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "is_decorative",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "credit",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "license",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "license_expires_at",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 6,
+        "name": "source_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "focal_x?",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 8,
+        "name": "focal_y?",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 9,
+        "name": "taken_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "camera",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "checksum_sha256",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 13,
+        "name": "pending_version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 14,
+        "name": "pending_filename",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 15,
+        "name": "replaced_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 16,
+        "name": "replaced_by?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 18,
+        "name": "variants",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 19,
+        "name": "size_bytes",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 20,
+        "name": "has_alpha",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 21,
+        "name": "is_animated",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 22,
+        "name": "processed_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      null,
+      null,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "9ee42824d022c4b8d9d9b84fe0a9b0d809942258a3f86d9b251cf89e004e7096"
+}

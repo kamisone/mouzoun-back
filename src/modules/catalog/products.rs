@@ -641,6 +641,24 @@ async fn write_common(
     b: &ProductBody,
     staff: &Staff,
 ) -> AppResult<()> {
+    {
+        use crate::modules::media::usages::{IMAGE, VIDEO, check_fields};
+        let mut fields: Vec<(Option<Uuid>, &[&str], &str)> = vec![
+            (b.cover_media_id, IMAGE, "Image de couverture"),
+            (b.video_media_id, VIDEO, "Vidéo de présentation"),
+        ];
+        fields.extend(
+            b.gallery_media_ids
+                .iter()
+                .map(|m| (Some(*m), IMAGE, "Galerie photos")),
+        );
+        fields.extend(
+            b.translations
+                .values()
+                .map(|t| (t.og_media_id, IMAGE, "Image de partage")),
+        );
+        check_fields(conn, &fields).await?;
+    }
     // Gallery: created with the first image.
     let gallery_id = if b.gallery_media_ids.is_empty() {
         sqlx::query_scalar!("SELECT gallery_id FROM products WHERE id = $1", id)
@@ -2121,6 +2139,14 @@ pub async fn write_itinerary(
         }
     }
     f.check()?;
+    {
+        use crate::modules::media::usages::{IMAGE, check_fields};
+        let fields: Vec<(Option<Uuid>, &[&str], &str)> = steps
+            .iter()
+            .map(|s| (s.media_id, IMAGE, "Photo de l'étape"))
+            .collect();
+        check_fields(conn, &fields).await?;
+    }
     sqlx::query!("DELETE FROM itinerary_steps WHERE product_id = $1", id)
         .execute(&mut *conn)
         .await?;

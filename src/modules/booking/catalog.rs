@@ -22,14 +22,24 @@ use crate::{
 
 const TTL: Duration = Duration::from_secs(300);
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MediaRef {
-    pub id: Uuid,
-    pub url: String,
-    pub width: Option<i32>,
-    pub height: Option<i32>,
-    pub blurhash: Option<String>,
-    pub alt: Option<String>,
+/// A picture or video as public pages show it (variants, placeholder, focal point, alt text):
+/// see `modules::media::resolve`.
+pub type MediaRef = crate::modules::media::resolve::ResolvedMedia;
+
+/// Resolves media ids for `locale` (only public, ready, non-deleted files are in the map).
+async fn resolve_media(
+    state: &AppState,
+    ids: &[Uuid],
+    locale: &str,
+) -> AppResult<std::collections::HashMap<Uuid, MediaRef>> {
+    Ok(crate::modules::media::resolve::resolve(
+        &state.db,
+        &state.cache,
+        &state.media.storage(),
+        ids,
+        locale,
+    )
+    .await?)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,25 +75,6 @@ pub struct ProductCard {
 pub struct ListQuery {
     pub kind: Option<ProductKind>,
     pub featured: Option<bool>,
-}
-
-fn media(
-    state: &AppState,
-    id: Option<Uuid>,
-    key: Option<String>,
-    width: Option<i32>,
-    height: Option<i32>,
-    blurhash: Option<String>,
-    alt: Option<String>,
-) -> Option<MediaRef> {
-    Some(MediaRef {
-        id: id?,
-        url: state.media.public_url(&key?),
-        width,
-        height,
-        blurhash,
-        alt,
-    })
 }
 
 pub async fn list(
@@ -175,6 +166,8 @@ pub(crate) async fn cards(
     )
     .fetch_all(&state.db)
     .await?;
+    let cover_ids: Vec<Uuid> = rows.iter().filter_map(|r| r.media_id).collect();
+    let covers = resolve_media(state, &cover_ids, locale).await?;
     Ok(rows
         .into_iter()
         .map(|r| ProductCard {
@@ -191,15 +184,7 @@ pub(crate) async fn cards(
             short_description: r.short_description,
             booking_mode: r.booking_mode,
             is_featured: r.is_featured,
-            cover: media(
-                state,
-                r.media_id,
-                r.media_key,
-                r.media_width,
-                r.media_height,
-                r.blurhash,
-                r.alt,
-            ),
+            cover: r.media_id.and_then(|id| covers.get(&id).cloned()),
             from_price_minor: r.from_price,
             from_price_unit: r.from_unit,
             rating: r.rating_avg.map(|average| Rating {
@@ -338,8 +323,13 @@ pub async fn detail(
     .fetch_all(db)
     .await?
     .into_iter()
-    .filter_map(|m| media(&state, Some(m.id), Some(m.object_key), m.width, m.height, m.blurhash, m.alt))
-    .collect();
+    .map(|m| m.id)
+    .collect::<Vec<Uuid>>();
+    let resolved = resolve_media(&state, &gallery, loc).await?;
+    let gallery: Vec<MediaRef> = gallery
+        .iter()
+        .filter_map(|id| resolved.get(id).cloned())
+        .collect();
 
     let video = sqlx::query!(
         r#"SELECT m.id, m.object_key, m.width, m.height,
@@ -357,7 +347,11 @@ pub async fn detail(
     )
     .fetch_optional(db)
     .await?
-    .and_then(|m| media(&state, Some(m.id), Some(m.object_key), m.width, m.height, None, m.alt));
+    .map(|m| m.id);
+    let video = match video {
+        Some(id) => resolve_media(&state, &[id], loc).await?.remove(&id),
+        None => None,
+    };
 
     let amenities = sqlx::query!(
         r#"SELECT a.code::text AS "code!", a.amenity_group, a.icon,

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_folders (parent_id, name, sort_order)\n         VALUES ($1, $2, COALESCE((SELECT max(sort_order) + 1 FROM media_folders WHERE parent_id IS NOT DISTINCT FROM $1), 0))\n         ON CONFLICT DO NOTHING RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "53dd3f44d9c7c69fea917e805bd025f596f4b49d00d1a39f820bf6259e5f36ba"
+}

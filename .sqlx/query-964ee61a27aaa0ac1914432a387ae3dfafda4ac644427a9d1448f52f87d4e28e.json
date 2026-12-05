@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE deleted_at IS NULL) AS \"all!\",\n                  count(*) FILTER (WHERE deleted_at IS NULL AND folder_id IS NULL) AS \"unfiled!\",\n                  count(*) FILTER (WHERE deleted_at IS NOT NULL) AS \"trash!\"\n           FROM media_assets WHERE origin = 'library' AND visibility = 'public'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "all!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "unfiled!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "trash!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "964ee61a27aaa0ac1914432a387ae3dfafda4ac644427a9d1448f52f87d4e28e"
+}

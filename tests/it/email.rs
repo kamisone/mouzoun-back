@@ -853,3 +853,59 @@ async fn emails_follow_the_booking_language_then_its_fallback_never_mixed(db: Pg
         .unwrap();
     assert_eq!((t.locale.as_str(), t.requested.as_str()), ("en", "de"));
 }
+
+/// The weekly licence check: one email per ISO week to the staff who manage media, listing the
+/// licences that end within 30 days, in their language.
+#[sqlx::test(migrations = "./migrations")]
+async fn expiring_media_licences_are_emailed_to_media_managers_once_a_week(db: PgPool) {
+    use mouzoun_api::modules::media::licences::{self, LicenceEmailHandler};
+    let sender = Arc::new(RecordingSender::default());
+    let mailer = mailer(&db, &sender);
+    let registry = Registry::new().register(Arc::new(LicenceEmailHandler::new(
+        db.clone(),
+        mailer.clone(),
+        SITE.into(),
+    )));
+    // Nothing expires: nothing queued.
+    assert!(!licences::schedule(&db, now()).await.unwrap());
+    sqlx::query(
+        "INSERT INTO media_assets (bucket, object_key, original_filename, mime_type, kind, size_bytes, license,
+                                   license_expires_at, credit)
+         VALUES ('b', 'media/x.jpg', 'dunes-agence.jpg', 'image/jpeg', 'image', 1, 'stock', current_date + 12, 'Agence Sahara')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let editor =
+        crate::common::create_user(&db, "editrice@test.ma", "x", true, Some("editor")).await;
+    sqlx::query("UPDATE users SET status = 'active', preferred_locale = 'en' WHERE id = $1")
+        .bind(editor)
+        .execute(&db)
+        .await
+        .unwrap();
+    crate::common::create_user(&db, "accueil@test.ma", "x", true, Some("reception")).await;
+    assert!(licences::schedule(&db, now()).await.unwrap());
+    assert!(
+        !licences::schedule(&db, now()).await.unwrap(),
+        "once a week"
+    );
+    drain(&db, &registry).await;
+    let sent = sender.sent();
+    let to_editor = sent
+        .iter()
+        .find(|m| m.to_email == "editrice@test.ma")
+        .expect("the editor manages media");
+    assert!(
+        to_editor.subject.starts_with("Photo licences to renew"),
+        "{}",
+        to_editor.subject
+    );
+    assert!(
+        to_editor.html.contains("dunes-agence.jpg") && to_editor.html.contains("Agence Sahara")
+    );
+    assert!(to_editor.html.contains("/admin/media?licence=expiring"));
+    assert!(
+        sent.iter().all(|m| m.to_email != "accueil@test.ma"),
+        "reception does not manage media"
+    );
+}

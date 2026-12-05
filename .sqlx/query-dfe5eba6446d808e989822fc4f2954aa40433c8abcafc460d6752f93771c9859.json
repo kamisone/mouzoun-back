@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE page_revisions SET snapshot = replace(snapshot::text, $1, $2)::jsonb\n             WHERE status IN ('published', 'scheduled') AND strpos(snapshot::text, $1) > 0\n             RETURNING page_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "page_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "dfe5eba6446d808e989822fc4f2954aa40433c8abcafc460d6752f93771c9859"
+}

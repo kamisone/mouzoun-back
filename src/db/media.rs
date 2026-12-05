@@ -57,12 +57,19 @@ pub struct MediaAssetRecord {
     pub blurhash: Option<String>,
     pub focal_x: Option<Decimal>,
     pub focal_y: Option<Decimal>,
-    /// `{ "thumb": "...", "md": "...", "lg": "..." }`
+    /// Generated files, see `modules::media::variants::Variants`.
     pub variants: serde_json::Value,
     pub uploaded_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub deleted_at: Option<DateTime<Utc>>,
+    /// `uploading`, `processing`, `ready` or `failed` (0042).
+    pub status: String,
+    pub processing_error: Option<String>,
+    pub version: i32,
+    /// "Remplacer le fichier" in progress (0043).
+    pub pending_version: Option<i32>,
+    pub replaced_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]

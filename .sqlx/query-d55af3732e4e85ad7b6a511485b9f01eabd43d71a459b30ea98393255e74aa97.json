@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_assets SET pending_version = $2, replaced_by = $3, processing_error = NULL,\n                                     pending_checksum = $4, pending_filename = $5\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d55af3732e4e85ad7b6a511485b9f01eabd43d71a459b30ea98393255e74aa97"
+}

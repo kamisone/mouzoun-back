@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE settings SET value = $2, updated_at = now() WHERE key = $1 AND value_type = 'media_id'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f066d2a288a680edde7f575cd3f749efae0b4aebe2de6ad7589355d538b5d27"
+}

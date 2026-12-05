@@ -134,6 +134,7 @@ pub async fn variant_facts(
                   sp.tax_class_code::text AS "tax_class_code!", v.country_of_origin::text AS country_of_origin,
                   COALESCE(t.name, d.name, v.sku::text) AS "name!", COALESCE(t.slug, d.slug, '') AS "slug!",
                   COALESCE(vm.object_key, cm.object_key) AS image_key,
+                  CASE WHEN vm.id IS NOT NULL THEN vm.variants ELSE cm.variants END AS image_variants,
                   COALESCE((SELECT array_agg(COALESCE(ot.name, od.name, o.code::text) || '=' || COALESCE(vt.label, vd.label, ov.code::text)
                                              ORDER BY o.sort_order, o.code)
                             FROM product_variant_option_values pvo
@@ -152,7 +153,9 @@ pub async fn variant_facts(
            LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $2
            LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = (SELECT code FROM locales WHERE is_default)
            LEFT JOIN media_assets vm ON vm.id = v.cover_media_id AND vm.deleted_at IS NULL
+                AND vm.status = 'ready' AND vm.visibility = 'public'
            LEFT JOIN media_assets cm ON cm.id = p.cover_media_id AND cm.deleted_at IS NULL
+                AND cm.status = 'ready' AND cm.visibility = 'public'
            WHERE v.id = ANY($1)"#,
         variants,
         locale
@@ -187,7 +190,13 @@ pub async fn variant_facts(
                     slug: r.slug,
                     options_label,
                     options,
-                    image_key: r.image_key,
+                    // The square thumbnail (cart lines, order lines, emails).
+                    image_key: r.image_key.map(|k| {
+                        crate::modules::media::resolve::thumb_key(
+                            &k,
+                            &r.image_variants.unwrap_or_default(),
+                        )
+                    }),
                     weight_grams: r.weight_grams,
                     net_quantity: r.net_quantity,
                     net_unit: r.net_unit,

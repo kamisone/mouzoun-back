@@ -44,7 +44,8 @@ src/
                      email scheduler; runs in the API or as `--bin worker`
   camp_time.rs       Africa/Casablanca conversions (bundled tz data, never SQL)
   modules/           HTTP modules, each: routes · handlers · service · model
-    media/           media library on GCS (+ policy.rs: allow-list, magic bytes, keys)
+    media/           media library on GCS: policy (allow-list, sniffing, keys), variants (spec),
+                     process (worker pipeline), jobs (queue), runner (worker), resolve (public URLs)
   bin/seed_dev.rs    development demo content (+ `confirm <reference>` to try emails)
   bin/worker.rs      standalone outbox worker
   bin/email.rs       email CLI: preview, send-test, retry, list-dead, validate
@@ -64,58 +65,100 @@ mount them in `web/mod.rs` (admin routes are guarded automatically).
 
 ## Media uploads (Google Cloud Storage)
 
-The browser sends the file **to the API**, which writes it to GCS itself (server to server,
-with a predefined ACL). The browser never talks to the bucket, so the bucket
-needs **no CORS rule**, and only the API decides an object's ACL.
+Full description: [docs/media/README.md](docs/media/README.md) (written with the Médiathèque).
+The browser sends the file **to the API**, which stores it itself (server to server, with a
+predefined ACL); the **media worker** (`media_worker`, its own service and Debian image with
+libheif, ffmpeg and poppler) cleans it and generates its variants. The browser never talks to a
+bucket, so no bucket needs a **CORS rule**, and only the application decides an object's ACL.
 
 ```
-admin ── POST /v1/admin/media (multipart: file, visibility) ──► API
-         API checks type + size + magic bytes ──► GCS write (ACL, Content-Type, Cache-Control)
-                                              ──► media_assets row ──► 201 {id, url, ...}
+admin ── POST /v1/admin/media (multipart: file, folder_id?, visibility?, allow_duplicate?) ──► API
+   API: real type from the bytes, size (settings media.max_*_mb), duplicates (409), rate limit
+   ──► tmp/uploads/<id>/v1 (private) + media_assets row `processing` + media_jobs row ──► 202
+media_worker: EXIF orientation, sRGB, metadata stripped (GPS never kept), master + AVIF/WebP
+   widths 320–2560 (never upscaled), og 1200×630, email 1200, square 400 ──► `ready` / `failed`
+admin polls GET /v1/admin/media/status?ids= every 1.5 s
 ```
 
-- The bytes are checked **before** anything is stored: a renamed `.exe`/`.html` never reaches
-  the bucket. If the database insert fails, the object is deleted again.
-- Allowed: JPEG, PNG, WebP, AVIF, PDF (SVG refused: it can carry scripts), max
-  `MEDIA_MAX_UPLOAD_BYTES` (15 MB); videos MP4 (H.264 recommended, `ftyp` box with an MP4 brand)
-  and WebM (EBML doctype `webm`), max `MEDIA_MAX_VIDEO_BYTES` (100 MB). QuickTime `.mov` (declared
-  type, `.mov` name or `qt  ` brand) is refused with the code `video_mov`: the admin asks for an
-  MP4 export. Only this route raises the body limit, to the larger of the two (the rest of the API
-  keeps 1 MiB); nginx allows 101M (5-minute timeouts) on `location = /api/v1/admin/media` only.
-  The file is held in memory while it is checked and written to the bucket.
-- Every upload field of the admin says what it is for (`MzMediaField` `purpose`: title, one-line
-  hint ending with the accepted formats and the limit, upload button named after it), in the
-  catalogue, the shop and the page builder (`media.purposes.builder.<section>.<field>`).
-- Keys are opaque (`media/YYYY/MM/<uuid>.<ext>`), never derived from filenames.
-- One bucket, fine-grained access control, ACL chosen per file (`media_assets.visibility`):
-  - `visibility=public` (default: site photos) → predefined ACL `publicRead`, served at its
-    plain URL with `Cache-Control: public, max-age=31536000, immutable`;
-  - `visibility=private` (files tied to a person) → ACL `private`, `Cache-Control: private,
-    no-store`, only ever served through short-lived signed download URLs (attachment, original
-    name). Public pages, the catalogue and account covers never show private files.
-- Deleting media is a soft delete (`deleted_at`): references from content keep working.
+- Accepted: JPEG, PNG, WebP, AVIF, HEIC (→ JPEG master), GIF, SVG (sanitized; administrators
+  only), MP4 (H.264/AAC), WebM (VP9), PDF. QuickTime `.mov` is refused with the code `video_mov`.
+  A type announced by the browser must match the bytes (`content_mismatch`).
+- Limits: the `media.max_image_mb` (40), `media.max_video_mb` (200), `media.max_document_mb` (25)
+  and `media.max_image_megapixels` (50) settings, capped by `MEDIA_MAX_UPLOAD_BYTES` /
+  `MEDIA_MAX_VIDEO_BYTES` (the route's body limit; nginx allows 201M on
+  `location = /api/v1/admin/media` only). The file is held in memory while the API stores it.
+- Keys hold the asset id and its version, never a filename:
+  `media/<yyyy>/<mm>/<id>/v<version>/original.<ext>` and `.../v<version>/<variant>.<ext>`. Public
+  objects: `Cache-Control: public, max-age=31536000, immutable`.
+- Two buckets: the **public** one (fine-grained ACL, `publicRead` for site photos) and the
+  **private** one (`GCS_PRIVATE_BUCKET_NAME`: invoices, personal and internal files, only served
+  through short-lived signed URLs). Without `GCS_PRIVATE_BUCKET_NAME`, private files stay in the
+  public bucket with a `private` ACL; `mouzoun-cli media move-private` moves them once the
+  private bucket exists.
+- Variants are described once (`modules/media/variants.rs`, `SPEC_VERSION`); after a change,
+  `mouzoun-cli media regenerate [--below-spec N] [--id <uuid>] [--dry-run]` queues the files for
+  the worker. Public payloads build image URLs with `modules/media/resolve.rs` only.
 
-### Bucket setup (once per environment)
+### Bucket setup (once per environment; not applied by the deploy)
 
 ```bash
 B=mouzoun-local                                   # or the production bucket
+P=mouzoun-local-private                           # the private bucket
 SA=mouzoun-storage-buckets@mouzoun.iam.gserviceaccount.com
 
-# Fine-grained access control: each object carries its own ACL (public-read or private).
+# Public bucket, fine-grained access control: each object carries its own ACL.
 # Never grant allUsers on the bucket: that would make private files public too.
 gcloud storage buckets update gs://$B --no-uniform-bucket-level-access --no-public-access-prevention
-
-# Service account: objects of this bucket only. objectAdmin, because setting an object's ACL
-# at upload needs storage.objects.setIamPolicy (objectUser does not have it).
+# objectAdmin, because setting an object's ACL at upload needs storage.objects.setIamPolicy.
 gcloud storage buckets add-iam-policy-binding gs://$B --member=serviceAccount:$SA --role=roles/storage.objectAdmin
+# Uploads waiting for the worker are deleted after one day if nothing else did.
+gcloud storage buckets update gs://$B --lifecycle-file=deploy/gcs-lifecycle.json
+
+# Private bucket: nothing public, ever.
+gcloud storage buckets create gs://$P --location=europe-west1 --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets add-iam-policy-binding gs://$P --member=serviceAccount:$SA --role=roles/storage.objectAdmin
+gcloud storage buckets update gs://$P --lifecycle-file=deploy/gcs-lifecycle.json
 ```
 
-No CORS rule is needed: browsers never write to the bucket (uploads go through the API).
+No CORS rule is needed: browsers never write to a bucket (uploads go through the API).
 
 Credentials: copy `project_id`, `client_email`, `private_key_id`, `private_key` from the
 service-account JSON key into `GCS_*` (keep `private_key` on one line with its `\n`).
 On GCP infrastructure, leave `GCS_CLIENT_EMAIL`/`GCS_PRIVATE_KEY` empty to use
 Application Default Credentials.
+
+### Production go-live checklist (media)
+
+Done once, in this order, by someone with the GCP project and the GitHub repository settings.
+Nothing here is applied by the deploy.
+
+1. **Private bucket**: create it (uniform access, public access prevention) and give the storage
+   service account `roles/storage.objectAdmin` on it (commands above). Check the public bucket
+   still has fine-grained access and no `allUsers` binding:
+   `gcloud storage buckets describe gs://$B --format="value(iamConfiguration.uniformBucketLevelAccess.enabled)"`
+   prints `False`, and `gcloud storage buckets get-iam-policy gs://$B` shows no `allUsers`.
+2. **Lifecycle rule** on both buckets: `gcloud storage buckets update gs://<bucket>
+   --lifecycle-file=deploy/gcs-lifecycle.json`; check with `gcloud storage buckets describe
+   gs://<bucket> --format="default(lifecycle)"` (deletes `tmp/` after 1 day).
+3. **Secret**: add `GCS_PRIVATE_BUCKET_NAME` to the repository secrets (Settings › Secrets and
+   variables › Actions). The deploy writes it to `api.env`, read by the API and the worker.
+4. **Deploy** (push): the workflow builds both images and `deploy.sh … --media-image <image>`
+   starts `mouzoun-media-worker`. Check it:
+   - `docker ps --filter name=mouzoun-media-worker` is `Up`;
+   - `docker logs mouzoun-media-worker 2>&1 | grep "media worker starting"` shows
+     `heif=yes ffmpeg=yes ffprobe=yes pdfinfo=yes pdftoppm=yes`;
+   - upload a photo in Admin › Médiathèque: it goes from "Traitement" to "Prêt" in a few seconds.
+     If it stays in "Traitement", the worker is not running (the deploy log says
+     `WARNING: no --media-image`).
+5. **Move private files**: `docker exec mouzoun-media-worker /app/mouzoun-cli media move-private
+   --dry-run` lists what would move (private media, invoice PDFs); run it again without
+   `--dry-run`. Then open an invoice from the admin: its download link must work.
+6. **Regenerate variants** of files made before the Médiathèque:
+   `docker exec mouzoun-media-worker /app/mouzoun-cli media regenerate --below-spec 2 --dry-run`,
+   then without `--dry-run`. The worker works through the queue in the background; the
+   Médiathèque shows each file "Prêt" again when done.
+7. **Smoke check**: a public stay page and a shop product show their photos (AVIF/WebP `srcset`),
+   the sitemap lists image entries, and Admin › Médiathèque › Corbeille is empty of surprises.
 
 ## Authentication
 
@@ -135,9 +178,11 @@ Application Default Credentials.
 | GET | `/health/live` · `/health/ready` | public |
 | POST | `/v1/auth/login` · `/v1/auth/logout` | public (set / expire the session cookie) |
 | GET | `/v1/auth/me` | authenticated |
-| GET | `/v1/admin/media` (`?kind=&page=&per_page=`) | staff |
-| POST | `/v1/admin/media` (multipart `file`, `visibility`) | staff |
-| GET · DELETE | `/v1/admin/media/{id}` | staff (DELETE = soft delete) |
+| GET | `/v1/admin/media` (`?kind=&page=&per_page=`) | `media.read` |
+| POST | `/v1/admin/media` (multipart `file`, `folder_id`, `visibility`, `allow_duplicate`) | `media.write` (202) |
+| GET | `/v1/admin/media/status?ids=` · `/v1/admin/media/{id}` | `media.read` |
+| POST | `/v1/admin/media/{id}/retry` | `media.write` |
+| DELETE | `/v1/admin/media/{id}` | `media.delete` (soft delete) |
 
 `/v1/auth/login` and `/v1/auth/me` return the profile: `is_staff`, `roles` and the effective
 `permissions` codes. The former `/v1/activities` endpoints were removed with the old schema;
@@ -242,6 +287,7 @@ silomis), `SERVER_USER` allowed to `sudo`.
    | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first admin account | to add |
    | `GCS_BUCKET_NAME`, `GCS_PROJECT_ID`, `GCS_CLIENT_EMAIL`, `GCS_PRIVATE_KEY_ID`, `GCS_PRIVATE_KEY` | from the service-account JSON; the key can be pasted as is (multi-line) | to add |
    | `GCS_PUBLIC_BASE_URL` | e.g. a CDN in front of the bucket | optional |
+   | `GCS_PRIVATE_BUCKET_NAME` | the private bucket (invoices, private files) | optional (empty: private ACL in the public bucket) |
    | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | your SMTP provider; `EMAIL_FROM` e.g. `reservations@mouzoun.com` | to add (without `SMTP_HOST`, emails are only logged) |
    | `SMTP_PORT`, `SMTP_TLS`, `EMAIL_FROM_NAME`, `EMAIL_REPLY_TO` | `587`, `starttls`, `Mouzoun`, `contact@mouzoun.com` | optional |
 

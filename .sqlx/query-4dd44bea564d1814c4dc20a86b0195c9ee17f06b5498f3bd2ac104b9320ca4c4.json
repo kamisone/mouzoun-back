@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_references (media_id, entity_type, entity_id, field)\n         SELECT id, 'page_section', $2, 'html' FROM media_assets WHERE id = ANY($1)\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4dd44bea564d1814c4dc20a86b0195c9ee17f06b5498f3bd2ac104b9320ca4c4"
+}

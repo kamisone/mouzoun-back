@@ -282,6 +282,7 @@ pub async fn categories(
                GROUP BY a.id)
            SELECT c.id, c.parent_id, c.icon, COALESCE(t.name, d.name) AS "name!", COALESCE(t.slug, d.slug) AS "slug!",
                   COALESCE(t.description, d.description) AS description, m.object_key AS "image_key?",
+                  m.variants AS "image_variants?",
                   COALESCE(t.seo_title, d.seo_title) AS seo_title, COALESCE(t.seo_description, d.seo_description) AS seo_description,
                   (SELECT jsonb_object_agg(ct.locale, ct.slug) FROM category_translations ct JOIN locales l ON l.code = ct.locale
                    WHERE ct.category_id = c.id AND l.is_public AND (l.publish_mode = 'fallback' OR ct.published_at IS NOT NULL)) AS slugs,
@@ -290,7 +291,8 @@ pub async fn categories(
            LEFT JOIN counts n ON n.id = c.id
            LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = $1
            LEFT JOIN category_translations d ON d.category_id = c.id AND d.locale = content_fallback($1)
-           LEFT JOIN media_assets m ON m.id = c.cover_media_id AND m.deleted_at IS NULL
+           LEFT JOIN media_assets m ON m.id = c.cover_media_id AND m.deleted_at IS NULL AND m.status = 'ready'
+                AND m.visibility = 'public'
            WHERE NOT locale_is_strict($1) OR t.published_at IS NOT NULL
            ORDER BY c.sort_order, 4"#,
         locale.as_str()
@@ -299,7 +301,8 @@ pub async fn categories(
     .await?;
     let value = json!({ "data": rows.iter().map(|c| json!({
         "id": c.id, "parent_id": c.parent_id, "icon": c.icon, "name": c.name, "slug": c.slug, "description": c.description,
-        "image_url": c.image_key.as_deref().map(|k| state.media.public_url(k)), "seo_title": c.seo_title,
+        "image_url": c.image_key.as_deref().map(|k| state.media.public_url(&crate::modules::media::resolve::display_key(
+            k, c.image_variants.as_ref().unwrap_or(&Value::Null), 1200))), "seo_title": c.seo_title,
         "seo_description": c.seo_description, "slugs": c.slugs, "in_menu": c.in_menu, "depth": c.depth,
         "product_count": c.product_count,
     })).collect::<Vec<_>>() });

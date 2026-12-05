@@ -292,9 +292,13 @@ pub async fn invoice_pdf(
         let (bytes, _) = invoices::render_pdf(&mut conn, id).await?;
         return Ok(([(header::CONTENT_TYPE, "application/pdf")], bytes).into_response());
     };
+    // The private bucket, or the public one where invoices were written before it existed.
     let url = state
         .media
-        .storage()
+        .buckets()
+        .locate_private(&key)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?
         .signed_download_url(
             &key,
             StdDuration::from_secs(300),

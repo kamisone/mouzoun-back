@@ -9,6 +9,12 @@
 //!     republishes them (author: system). Idempotent.
 //! cargo run --bin mouzoun-cli -- shipping seed-placeholders
 //!     placeholder rates for mainland France (never offered until an admin confirms them).
+//! cargo run --bin mouzoun-cli -- media regenerate [--below-spec N] [--id <uuid>] [--dry-run]
+//!     queues new variants for files made with an older variant specification (or one file);
+//!     the media worker generates them.
+//! cargo run --bin mouzoun-cli -- media move-private [--dry-run]
+//!     moves private files (private media, invoice PDFs) from the public bucket to
+//!     GCS_PRIVATE_BUCKET_NAME.
 //! ```
 
 use anyhow::{Context, bail};
@@ -28,7 +34,9 @@ fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 
 const USAGE: &str = "usage: mouzoun-cli legal-pages install [--force] [--as <staff email>]
        mouzoun-cli legal-pages remove-notes [--as <staff email>]
-       mouzoun-cli shipping seed-placeholders";
+       mouzoun-cli shipping seed-placeholders
+       mouzoun-cli media regenerate [--below-spec N] [--id <uuid>] [--dry-run]
+       mouzoun-cli media move-private [--dry-run]";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -79,6 +87,39 @@ async fn main() -> anyhow::Result<()> {
         ("shipping", "seed-placeholders") => {
             let n = launch::seed_placeholder_shipping(&pool).await?;
             println!("placeholder rates created: {n}");
+            Ok(())
+        }
+        ("media", "regenerate") => {
+            let below = option(&args, "--below-spec")
+                .map(str::parse)
+                .transpose()
+                .context("--below-spec must be a number")?;
+            let id = option(&args, "--id")
+                .map(str::parse)
+                .transpose()
+                .context("--id must be a UUID")?;
+            let dry = flag(&args, "--dry-run");
+            let n = mouzoun_api::modules::media::ops::regenerate(&pool, below, id, dry).await?;
+            if dry {
+                println!("{n} file(s) would be regenerated (dry run, nothing queued)");
+            } else {
+                println!("{n} file(s) queued for the media worker");
+            }
+            Ok(())
+        }
+        ("media", "move-private") => {
+            let config = mouzoun_api::config::Config::from_env()?;
+            let buckets = mouzoun_api::infra::storage::gcs::connect(&config.storage).await?;
+            let dry = flag(&args, "--dry-run");
+            let n = mouzoun_api::modules::media::ops::move_private(&pool, &buckets, dry).await?;
+            println!(
+                "{n} private file(s) {}",
+                if dry {
+                    "would be moved (dry run)"
+                } else {
+                    "moved to the private bucket"
+                }
+            );
             Ok(())
         }
         _ => bail!("{USAGE}"),

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tag_translations (tag_id, locale, name, slug) VALUES ($1, 'fr', $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5f017fbacd94830b6fca1c47ade0a9a58b4a13fc909ffbd04078fb2788b51fc4"
+}

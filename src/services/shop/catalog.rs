@@ -320,7 +320,7 @@ pub async fn list(
                SELECT p.id, p.is_featured, p.sort_order, p.published_at, p.created_at, sp.product_type,
                       COALESCE(t.name, d.name) AS name, COALESCE(t.slug, d.slug) AS slug,
                       COALESCE(t.short_description, d.short_description) AS short_description,
-                      m.object_key AS image_key, m.blurhash,
+                      m.object_key AS image_key, m.variants AS image_variants, m.blurhash,
                       v.price_min, v.price_max, v.compare_at, v.variants, v.default_variant,
                       v.free_total, v.untracked, v.backorder,
                       (SELECT COALESCE(sum(oi.quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
@@ -344,7 +344,8 @@ pub async fn list(
                JOIN shop_products sp ON sp.product_id = p.id
                LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $1
                LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = content_fallback($1)
-               LEFT JOIN media_assets m ON m.id = p.cover_media_id AND m.deleted_at IS NULL
+               LEFT JOIN media_assets m ON m.id = p.cover_media_id AND m.deleted_at IS NULL AND m.status = 'ready'
+                    AND m.visibility = 'public'
                JOIN LATERAL (
                    SELECT min(pv.price_minor) AS price_min, max(pv.price_minor) AS price_max,
                           min(pv.compare_at_price_minor) AS compare_at, count(*) AS variants,
@@ -382,7 +383,7 @@ pub async fn list(
                                   AND t.slug IS NOT NULL))
            )
            SELECT id AS "id!", is_featured AS "is_featured!", product_type AS "product_type!", name AS "name!", slug AS "slug!",
-                  short_description AS "short_description?", image_key AS "image_key?", blurhash AS "blurhash?", price_min AS "price_min!", price_max AS "price_max!", compare_at AS "compare_at?",
+                  short_description AS "short_description?", image_key AS "image_key?", image_variants AS "image_variants?", blurhash AS "blurhash?", price_min AS "price_min!", price_max AS "price_max!", compare_at AS "compare_at?",
                   variants AS "variants!", default_variant AS "default_variant?", free_total::bigint AS "free_total!", COALESCE(untracked, false) AS "untracked!",
                   backorder::bigint AS "backorder!", rating_avg AS "rating_avg?", rating_count AS "rating_count!", count(*) OVER () AS "total!",
                   cover_media_id AS "cover_media_id?", second_media AS "second_media?", max_per_order AS "max_per_order?",
@@ -463,7 +464,13 @@ pub async fn list(
                 name: r.name,
                 short_description: r.short_description,
                 product_type: r.product_type,
-                image_url: r.image_key.as_deref().map(public_url),
+                image_url: r.image_key.as_deref().map(|k| {
+                    public_url(&crate::modules::media::resolve::display_key(
+                        k,
+                        &r.image_variants.clone().unwrap_or_default(),
+                        640,
+                    ))
+                }),
                 image_blurhash: r.blurhash,
                 price_min_minor: r.price_min,
                 price_max_minor: r.price_max,
@@ -648,7 +655,8 @@ pub async fn detail(
         r#"SELECT o.id, o.code::text AS "code!", COALESCE(ot.name, od.name, o.code::text) AS "name!", o.display_type,
                   (SELECT code::text FROM product_option_values WHERE id = o.default_value_id) AS default_value,
                   COALESCE(jsonb_agg(jsonb_build_object('code', v.code::text, 'label', COALESCE(vt.label, vd.label, v.code::text),
-                                    'swatch_url', COALESCE(sm.object_key, lm.object_key), 'swatch_color', v.swatch_color)
+                                    'swatch_url', COALESCE(sm.object_key, lm.object_key),
+                                    'swatch_variants', COALESCE(sm.variants, lm.variants), 'swatch_color', v.swatch_color)
                                     ORDER BY v.sort_order, v.code)
                            FILTER (WHERE v.id IS NOT NULL), '[]') AS "values!"
            FROM product_options o
@@ -657,10 +665,12 @@ pub async fn detail(
            LEFT JOIN product_option_values v ON v.option_id = o.id
            LEFT JOIN product_option_value_translations vt ON vt.option_value_id = v.id AND vt.locale = $2
            LEFT JOIN product_option_value_translations vd ON vd.option_value_id = v.id AND vd.locale = content_fallback($2)
-           LEFT JOIN media_assets sm ON sm.id = v.swatch_media_id AND sm.deleted_at IS NULL
+           LEFT JOIN media_assets sm ON sm.id = v.swatch_media_id AND sm.deleted_at IS NULL AND sm.status = 'ready'
+                AND sm.visibility = 'public'
            -- A library value's picture when the product has none of its own.
            LEFT JOIN variation_values lv ON lv.id = v.variation_value_id
-           LEFT JOIN media_assets lm ON lm.id = lv.swatch_media_id AND lm.deleted_at IS NULL
+           LEFT JOIN media_assets lm ON lm.id = lv.swatch_media_id AND lm.deleted_at IS NULL AND lm.status = 'ready'
+                AND lm.visibility = 'public'
            WHERE o.product_id = $1 GROUP BY o.id, ot.name, od.name ORDER BY o.sort_order, o.code"#,
         p.id,
         locale
@@ -674,7 +684,12 @@ pub async fn detail(
             if let Some(arr) = values.as_array_mut() {
                 for v in arr {
                     if let Some(key) = v["swatch_url"].as_str().map(str::to_string) {
+                        let key =
+                            crate::modules::media::resolve::thumb_key(&key, &v["swatch_variants"]);
                         v["swatch_url"] = json!(public_url(&key));
+                    }
+                    if let Some(map) = v.as_object_mut() {
+                        map.remove("swatch_variants");
                     }
                 }
             }
@@ -693,10 +708,14 @@ pub async fn detail(
                   COALESCE((SELECT jsonb_object_agg(o.code::text, ov.code::text) FROM product_variant_option_values pvo
                             JOIN product_options o ON o.id = pvo.option_id JOIN product_option_values ov ON ov.id = pvo.option_value_id
                             WHERE pvo.variant_id = v.id), '{}') AS "options!",
-                  COALESCE((SELECT array_agg(m.object_key ORDER BY vm.sort_order) FROM product_variant_media vm
-                            JOIN media_assets m ON m.id = vm.media_id AND m.deleted_at IS NULL WHERE vm.variant_id = v.id), '{}') AS "media!",
-                  cm.object_key AS "cover_key?"
+                  COALESCE((SELECT jsonb_agg(jsonb_build_object('key', m.object_key, 'variants', m.variants) ORDER BY vm.sort_order)
+                            FROM product_variant_media vm
+                            JOIN media_assets m ON m.id = vm.media_id AND m.deleted_at IS NULL AND m.status = 'ready'
+                                 AND m.visibility = 'public'
+                            WHERE vm.variant_id = v.id), '[]') AS "media!",
+                  cm.object_key AS "cover_key?", cm.variants AS "cover_variants?"
            FROM product_variants v LEFT JOIN media_assets cm ON cm.id = v.cover_media_id AND cm.deleted_at IS NULL
+                AND cm.status = 'ready' AND cm.visibility = 'public'
            WHERE v.product_id = $1 AND v.status = 'active' AND v.deleted_at IS NULL
            ORDER BY v.sort_order, v.sku"#,
         p.id
@@ -715,12 +734,17 @@ pub async fn detail(
             } else {
                 Availability::InStock
             };
+            let shown = |key: &str, variants: &Value| {
+                json!({ "url": public_url(&crate::modules::media::resolve::display_key(key, variants, 960)) })
+            };
             let mut media: Vec<Value> = v
                 .cover_key
                 .iter()
-                .map(|k| json!({ "url": public_url(k) }))
+                .map(|k| shown(k, v.cover_variants.as_ref().unwrap_or(&Value::Null)))
                 .collect();
-            media.extend(v.media.iter().map(|k| json!({ "url": public_url(k) })));
+            media.extend(v.media.as_array().into_iter().flatten().filter_map(|m| {
+                Some(shown(m["key"].as_str()?, &m["variants"]))
+            }));
             VariantView {
                 id: v.id,
                 sku: v.sku,
@@ -752,10 +776,11 @@ pub async fn detail(
     }
 
     let gallery: Vec<Value> = sqlx::query!(
-        r#"SELECT m.object_key, m.blurhash, m.focal_x, m.focal_y, m.width, m.height,
+        r#"SELECT m.object_key, m.variants, m.blurhash, m.dominant_color, m.focal_x, m.focal_y, m.width, m.height,
                   (SELECT alt_text FROM media_asset_translations mt WHERE mt.media_asset_id = m.id AND mt.locale = $3) AS alt
            FROM media_assets m
-           WHERE m.deleted_at IS NULL AND (m.id = $1 OR m.id IN (SELECT media_id FROM gallery_items WHERE gallery_id = $2))
+           WHERE m.deleted_at IS NULL AND m.status = 'ready' AND m.visibility = 'public'
+             AND (m.id = $1 OR m.id IN (SELECT media_id FROM gallery_items WHERE gallery_id = $2))
            ORDER BY (m.id = $1) DESC, (SELECT sort_order FROM gallery_items gi WHERE gi.gallery_id = $2 AND gi.media_id = m.id)"#,
         p.cover_media_id,
         p.gallery_id,
@@ -764,8 +789,13 @@ pub async fn detail(
     .fetch_all(&mut *conn)
     .await?
     .into_iter()
-    .map(|m| json!({ "url": public_url(&m.object_key), "blurhash": m.blurhash, "focal_x": m.focal_x, "focal_y": m.focal_y,
-                     "width": m.width, "height": m.height, "alt": m.alt }))
+    .map(|m| {
+        let (srcset_avif, srcset_webp) = crate::modules::media::resolve::srcsets(&m.variants, public_url);
+        json!({ "url": public_url(&crate::modules::media::resolve::display_key(&m.object_key, &m.variants, 1600)),
+                "srcset_avif": srcset_avif, "srcset_webp": srcset_webp, "dominant_color": m.dominant_color,
+                "blurhash": m.blurhash, "focal_x": m.focal_x, "focal_y": m.focal_y,
+                "width": m.width, "height": m.height, "alt": m.alt })
+    })
     .collect();
 
     let origin = match p.origin_place_id {
@@ -809,11 +839,13 @@ pub async fn detail(
     .await?;
     let related = sqlx::query!(
         r#"SELECT p.id, COALESCE(t.name, d.name) AS "name!", COALESCE(t.slug, d.slug) AS "slug!", m.object_key AS "image_key?",
+                  m.variants AS "image_variants?",
                   (SELECT min(price_minor) FROM product_variants v WHERE v.product_id = p.id AND v.status = 'active' AND v.deleted_at IS NULL) AS price_min
            FROM related_products r JOIN products p ON p.id = r.related_product_id
            LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = $2
            LEFT JOIN product_translations d ON d.product_id = p.id AND d.locale = content_fallback($2)
-           LEFT JOIN media_assets m ON m.id = p.cover_media_id AND m.deleted_at IS NULL
+           LEFT JOIN media_assets m ON m.id = p.cover_media_id AND m.deleted_at IS NULL AND m.status = 'ready'
+                AND m.visibility = 'public'
            WHERE r.product_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL
              AND (NOT locale_is_strict($2) OR t.published_at IS NOT NULL)
            ORDER BY r.sort_order LIMIT 8"#,
@@ -823,7 +855,16 @@ pub async fn detail(
     .fetch_all(&mut *conn)
     .await?
     .into_iter()
-    .map(|r| json!({ "id": r.id, "name": r.name, "slug": r.slug, "image_url": r.image_key.as_deref().map(public_url), "price_min_minor": r.price_min }))
+    .map(|r| {
+        let image = r.image_key.as_deref().map(|k| {
+            public_url(&crate::modules::media::resolve::display_key(
+                k,
+                r.image_variants.as_ref().unwrap_or(&Value::Null),
+                640,
+            ))
+        });
+        json!({ "id": r.id, "name": r.name, "slug": r.slug, "image_url": image, "price_min_minor": r.price_min })
+    })
     .collect::<Vec<_>>();
     let slugs: HashMap<String, String> = sqlx::query!(
         "SELECT t.locale, t.slug FROM product_translations t JOIN locales l ON l.code = t.locale

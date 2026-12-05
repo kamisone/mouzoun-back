@@ -285,7 +285,13 @@ async fn a_media_used_by_a_published_section_cannot_be_deleted(db: PgPool) {
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "media_in_use");
-    assert_eq!(body["error"]["details"]["usages"][0]["live"], true);
+    let usages = body["error"]["details"]["usages"].as_array().unwrap();
+    assert!(
+        usages
+            .iter()
+            .any(|u| u["entity_type"] == "page" && u["field"] == "published"),
+        "the live revision is listed: {body}"
+    );
     let (status, _) = app
         .admin(Method::DELETE, &format!("/v1/admin/media/{free}"), None)
         .await;

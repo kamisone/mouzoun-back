@@ -1,0 +1,118 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, created_at, version, visibility, bucket, object_key, mime_type, original_filename,\n                      storage_provider, status, kind, width, height, pending_version,\n                      focal_x::float8 AS \"focal_x?\", focal_y::float8 AS \"focal_y?\", variants\n               FROM media_assets WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "visibility",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "bucket",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "object_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "mime_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "original_filename",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "storage_provider",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "width",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 12,
+        "name": "height",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 13,
+        "name": "pending_version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 14,
+        "name": "focal_x?",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 15,
+        "name": "focal_y?",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 16,
+        "name": "variants",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "06cac2165e90f6372a94792ecc8b5bbc2a578f0bfd146a179623f71a483f9f5b"
+}

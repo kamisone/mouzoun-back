@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE content_block_refs r SET ref_id = $2 WHERE r.ref_type = 'media' AND r.ref_id = $1\n               AND NOT EXISTS (SELECT 1 FROM content_block_refs x WHERE x.block_id = r.block_id\n                               AND x.item_id IS NOT DISTINCT FROM r.item_id AND x.ref_type = 'media' AND x.ref_id = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fbc1a21a45fa9ecd8444f9520681bfaa211e7efde8fc04e79fcef779dea2f029"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_jobs SET status = 'done', finished_at = now(), updated_at = now(),\n                locked_until = NULL, last_error = NULL\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8a445aebd3d38702f31aa65ee4d87cb42279570fcab6bf0252485b59087edf40"
+}

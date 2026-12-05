@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_assets SET license = $2, credit = COALESCE($3, credit), license_expires_at = $4,\n                                         updated_at = now()\n                 WHERE id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        "Text",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "981e82b16bcbe161be8d83e16fc6ee253d487c5e94af5a1b89fd529df2ea1043"
+}

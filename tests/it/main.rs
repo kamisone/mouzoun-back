@@ -22,6 +22,8 @@ mod i18n;
 mod inventory;
 mod locale_lists;
 mod media;
+mod media_library;
+mod media_usages;
 mod migrations;
 mod numbering;
 mod oidc;

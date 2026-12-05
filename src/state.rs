@@ -5,7 +5,7 @@ use sqlx::PgPool;
 
 use crate::{
     config::Config,
-    infra::{cache::Cache, clock::Clock, storage::SharedStorage},
+    infra::{cache::Cache, clock::Clock, storage::Buckets},
     modules::{media::MediaService, pages::SectionRegistry},
     services::{payments::Payments, shop::payments::ShopPayments},
 };
@@ -35,7 +35,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(config: Config, db: PgPool, cache: Cache, buckets: SharedStorage) -> Self {
+    pub fn new(config: Config, db: PgPool, cache: Cache, buckets: Buckets) -> Self {
         let config = Arc::new(config);
         let media = MediaService::new(db.clone(), buckets, config.media.clone());
         let http = reqwest::Client::builder()

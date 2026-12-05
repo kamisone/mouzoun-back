@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_assets SET\n             folder_id = CASE WHEN $2 THEN $3 ELSE folder_id END,\n             is_decorative = COALESCE($4, is_decorative),\n             credit = CASE WHEN $5 THEN $6 ELSE credit END,\n             license = COALESCE($7, license),\n             license_expires_at = CASE WHEN $8 THEN $9 ELSE license_expires_at END,\n             source_url = CASE WHEN $10 THEN $11 ELSE source_url END,\n             focal_x = CASE WHEN $12 THEN $13::float8::numeric(4, 3) ELSE focal_x END,\n             focal_y = CASE WHEN $12 THEN $14::float8::numeric(4, 3) ELSE focal_y END,\n             updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Uuid",
+        "Bool",
+        "Bool",
+        "Text",
+        "Text",
+        "Bool",
+        "Date",
+        "Bool",
+        "Text",
+        "Bool",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "883984d9b470840efa20d533c601002e510899044da9d7a48f5fa2ce9024e38c"
+}

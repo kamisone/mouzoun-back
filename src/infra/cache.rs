@@ -50,6 +50,29 @@ impl Cache {
         }
     }
 
+    /// Several entries in one round-trip (`MGET`), in the order of `keys`; misses are `None`.
+    pub async fn get_json_many<T: DeserializeOwned>(&self, keys: &[String]) -> Vec<Option<T>> {
+        if keys.is_empty() {
+            return Vec::new();
+        }
+        let full: Vec<String> = keys.iter().map(|k| self.key(k)).collect();
+        let mut conn = self.conn.clone();
+        match redis::cmd("MGET")
+            .arg(&full)
+            .query_async::<Vec<Option<String>>>(&mut conn)
+            .await
+        {
+            Ok(values) => values
+                .into_iter()
+                .map(|v| v.and_then(|raw| serde_json::from_str(&raw).ok()))
+                .collect(),
+            Err(e) => {
+                tracing::warn!(error = %e, "cache: multi-read failed");
+                keys.iter().map(|_| None).collect()
+            }
+        }
+    }
+
     pub async fn set_json<T: Serialize>(&self, key: &str, value: &T, ttl: Duration) {
         let Ok(raw) = serde_json::to_string(value) else {
             return;

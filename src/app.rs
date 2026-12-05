@@ -33,7 +33,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     tracing::info!(storage = ?config.storage, "connecting object storage");
     let buckets = storage::gcs::connect(&config.storage).await?;
     // Network check is advisory: a transient GCS issue must not prevent the API from booting.
-    match buckets.check().await {
+    match buckets.public.check().await {
         Ok(()) => tracing::info!("object storage reachable"),
         Err(e) => tracing::error!(error = %e, "object storage check failed (uploads will fail)"),
     }
@@ -59,7 +59,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             &state.db,
             &state.cache,
             &mailer,
-            Some(state.media.storage()),
+            Some(state.media.buckets().clone()),
         );
         workers.extend(worker::spawn(
             state.db.clone(),

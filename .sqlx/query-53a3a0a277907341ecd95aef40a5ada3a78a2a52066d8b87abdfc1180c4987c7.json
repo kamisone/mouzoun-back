@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT block_id AS \"id!\" FROM content_block_refs\n           WHERE ref_type = 'media' AND ref_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "53a3a0a277907341ecd95aef40a5ada3a78a2a52066d8b87abdfc1180c4987c7"
+}

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE variation_values SET swatch_media_id = $2 WHERE swatch_media_id = $1 RETURNING attribute_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attribute_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "40e10de54c2d2b6522612c73b0f801de29d9d7529888e0abb3ff5f85f7957705"
+}

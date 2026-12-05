@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT u.email::text AS \"email!\", u.full_name, u.preferred_locale\n               FROM users u JOIN user_roles ur ON ur.user_id = u.id\n               JOIN role_permissions rp ON rp.role_id = ur.role_id\n               WHERE u.is_staff AND u.status = 'active' AND rp.permission_code = 'media.write'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "full_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "preferred_locale",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      false,
+      true
+    ]
+  },
+  "hash": "a10333b89aaa8c3a4ab2fc409b07f56b43f9abb070b5b50c206e3999673c1431"
+}

@@ -590,6 +590,18 @@ async fn write_product(
         Some(x) => x,
         None => default_profile(conn).await?,
     };
+    {
+        use crate::modules::media::usages::{IMAGE, check_fields};
+        let mut fields: Vec<(Option<Uuid>, &[&str], &str)> =
+            vec![(p.cover_media_id, IMAGE, "Image de couverture")];
+        fields.extend(
+            p.gallery_media_ids
+                .iter()
+                .flatten()
+                .map(|m| (Some(*m), IMAGE, "Galerie photos")),
+        );
+        check_fields(conn, &fields).await?;
+    }
     let gallery_id = match &p.gallery_media_ids {
         Some(media) => {
             let g = match sqlx::query_scalar!("SELECT gallery_id FROM products WHERE id = $1", id)
@@ -1336,6 +1348,15 @@ pub async fn set_options(
         )
         .execute(&mut *tx)
         .await?;
+        {
+            use crate::modules::media::usages::{IMAGE, check_fields};
+            let fields: Vec<(Option<Uuid>, &[&str], &str)> = o
+                .values
+                .iter()
+                .map(|v| (v.swatch_media_id, IMAGE, "Image de la valeur"))
+                .collect();
+            check_fields(&mut tx, &fields).await?;
+        }
         for (j, v) in o.values.iter().enumerate() {
             let vid = sqlx::query_scalar!(
                 "INSERT INTO product_option_values (id, option_id, code, sort_order, swatch_media_id, swatch_color, price_adjustment_minor, variation_value_id)
@@ -1883,6 +1904,15 @@ pub async fn bulk_variants(
             .execute(&mut *tx)
             .await?;
         }
+        crate::modules::media::usages::check_fields(
+            &mut tx,
+            &[(
+                p.cover_media_id.flatten(),
+                crate::modules::media::usages::IMAGE,
+                "Image de la variante",
+            )],
+        )
+        .await?;
         let res = sqlx::query!(
             "UPDATE product_variants SET
                 sku = COALESCE($2::text::citext, sku), barcode = CASE WHEN $3 THEN $4 ELSE barcode END,
@@ -2045,6 +2075,15 @@ pub async fn variant_media(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
+    {
+        use crate::modules::media::usages::{IMAGE, check_fields};
+        let fields: Vec<(Option<Uuid>, &[&str], &str)> = b
+            .media_ids
+            .iter()
+            .map(|m| (Some(*m), IMAGE, "Photos de la variante"))
+            .collect();
+        check_fields(&mut tx, &fields).await?;
+    }
     sqlx::query!(
         "DELETE FROM product_variant_media WHERE variant_id = $1",
         variant_id

@@ -54,6 +54,16 @@ ammonia = "4.2.5"
 # SEO paths: percent-decoding and NFC (already in the tree through url/idna).
 percent-encoding = "2"
 unicode-normalization = "0.1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+rgb = "0.8"
+webp = "0.3"
+kamadak-exif = "0.6"
+blurhash = "0.2"
+qcms = "0.3"
+resvg = { version = "0.45", default-features = false }
+ravif = { version = "0.13", default-features = false, features = ["threading"] }
+roxmltree = "0.20"
+tempfile = "3.27.0"
 
 # Development builds: file and line numbers in backtraces, no full debug info (several times
 # smaller binaries). Third-party libraries carry no debug info at all.
@@ -62,6 +72,31 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Image encoders and decoders are unusable without optimisation (an AVIF takes seconds): the
+# media worker's crates are optimised even in development and test builds.
+[profile.dev.package.rav1e]
+opt-level = 3
+[profile.dev.package.ravif]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3
+[profile.dev.package.libwebp-sys]
+opt-level = 3
+[profile.dev.package.qcms]
+opt-level = 3
+[profile.dev.package.tiny-skia]
+opt-level = 3
+[profile.dev.package.resvg]
+opt-level = 3
 
 # Tests: the incremental cache barely helps here and grows without limit.
 [profile.test]

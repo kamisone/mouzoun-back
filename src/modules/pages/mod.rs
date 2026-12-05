@@ -20,7 +20,7 @@ mod handlers;
 pub mod model;
 pub mod public;
 pub mod registry;
-mod repo;
+pub mod repo;
 pub mod service;
 mod site;
 pub mod validate;

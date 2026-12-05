@@ -552,7 +552,7 @@ async fn entries_of(db: &PgPool, albums: &[Album]) -> sqlx::Result<Vec<Vec<Entry
     } else {
         sqlx::query_scalar!(
             "SELECT id FROM media_assets WHERE id = ANY($1) AND deleted_at IS NULL AND visibility = 'public'
-               AND kind IN ('image', 'video')",
+               AND status = 'ready' AND kind IN ('image', 'video')",
             &listed
         )
         .fetch_all(db)
@@ -1016,19 +1016,16 @@ fn clean_name(name: Option<&str>) -> AppResult<Option<String>> {
 }
 
 async fn existing_media(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<()> {
-    let found: i64 = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM media_assets WHERE id = ANY($1) AND deleted_at IS NULL"#,
-        ids
-    )
-    .fetch_one(conn)
-    .await?;
     let unique: HashSet<&Uuid> = ids.iter().collect();
-    if usize::try_from(found).unwrap_or(0) != unique.len() || unique.len() != ids.len() {
-        return Err(AppError::BadRequest(
-            "unknown or repeated photo in the list".into(),
-        ));
+    if unique.len() != ids.len() {
+        return Err(AppError::BadRequest("repeated photo in the list".into()));
     }
-    Ok(())
+    // Ready, public, out of the trash, photos or videos (French message otherwise).
+    let fields: Vec<(Option<Uuid>, &[&str], &str)> = ids
+        .iter()
+        .map(|id| (Some(*id), &["image", "video"][..], "Galerie"))
+        .collect();
+    crate::modules::media::usages::check_fields(conn, &fields).await
 }
 
 /// `POST /v1/admin/galleries` `{name, media_ids}` (the builder's "New gallery" shortcut).
@@ -1159,7 +1156,7 @@ pub async fn admin_media_texts(
             )));
         }
         let (alt, title, caption) = (
-            trimmed(&t.alt_text, 300)?,
+            trimmed(&t.alt_text, 250)?,
             trimmed(&t.title, 200)?,
             trimmed(&t.caption, 500)?,
         );
@@ -1179,6 +1176,7 @@ pub async fn admin_media_texts(
         .execute(&mut *tx)
         .await?;
     }
+    crate::modules::media::search::refresh(&mut tx, id).await?;
     outbox::enqueue(
         &mut tx,
         &Event::ContentChanged {
@@ -1187,6 +1185,7 @@ pub async fn admin_media_texts(
         },
     )
     .await?;
+    outbox::enqueue(&mut tx, &Event::MediaUpdated { media_id: id }).await?;
     audit::record(
         &mut tx,
         &staff.actor(),

@@ -10,7 +10,7 @@ use super::views::{
 };
 
 /// Every template the application sends.
-pub const TEMPLATE_CODES: [&str; 53] = [
+pub const TEMPLATE_CODES: [&str; 54] = [
     "booking_received",
     "booking_confirmation",
     "booking_cancelled",
@@ -64,6 +64,7 @@ pub const TEMPLATE_CODES: [&str; 53] = [
     "staff_low_stock",
     "staff_payment_issue",
     "withdrawal_acknowledgment",
+    "staff_media_licences",
 ];
 
 fn at(s: &str) -> DateTime<Utc> {
@@ -337,6 +338,19 @@ pub fn for_template(code: &str, locale: &str, site_url: &str) -> Option<Value> {
         "password_reset" => account(&mut vars, &format!("{locale}/account/reset-password")),
         "email_verification" => account(&mut vars, &format!("{locale}/account/verify-email")),
         "staff_invitation" => account(&mut vars, "admin/accept-invitation"),
+        "staff_media_licences" => {
+            vars.insert(
+                "files".into(),
+                json!([
+                    { "name": "dunes-coucher-soleil.jpg", "expires_on": "2027-01-10", "credit": "Agence Sahara Images" },
+                    { "name": "dromadaires.jpg", "expires_on": "2027-01-24", "credit": null },
+                ]),
+            );
+            vars.insert(
+                "admin_url".into(),
+                json!(format!("{site_url}/admin/media?licence=expiring")),
+            );
+        }
         _ => return None,
     }
     Some(Value::Object(vars))

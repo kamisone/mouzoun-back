@@ -521,12 +521,14 @@ fn walk<'a>(
 
 // ---- Restricted references ---------------------------------------------------------------------
 
-/// A picked id whose field restricts what it may point to: `x-kinds` (product kinds) or
-/// `x-scope` (category scope). Checked against the database when a page is saved or published.
+/// A picked id whose field restricts what it may point to: `x-kinds` (product kinds),
+/// `x-scope` (category scope) or a media field (`x-media-kinds`, images by default: the file
+/// must also be ready, public and out of the trash). Checked against the database when a page
+/// is saved or published.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Restricted {
     pub path: String,
-    /// `product` or `category`.
+    /// `product`, `category` or `media`.
     pub ref_type: String,
     pub id: Uuid,
     pub allowed: Vec<String>,
@@ -543,6 +545,20 @@ fn allowed_of(root: &Value, node: &Value) -> Option<(String, Vec<String>)> {
                 .filter_map(|k| k.as_str().map(String::from))
                 .collect(),
         ));
+    }
+    if matches!(
+        get("x-widget").and_then(Value::as_str),
+        Some("media" | "media_list")
+    ) {
+        let kinds = get("x-media-kinds")
+            .and_then(Value::as_array)
+            .map(|k| {
+                k.iter()
+                    .filter_map(|k| k.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_else(|| vec!["image".to_string()]);
+        return Some(("media".into(), kinds));
     }
     get("x-scope")
         .and_then(Value::as_str)
@@ -617,15 +633,70 @@ pub fn restricted_refs(
             &format!("{base}/{i}/settings"),
             &mut out,
         );
+        for (locale, content) in &b.content {
+            walk_restricted(
+                &t.content_schema,
+                &t.content_schema,
+                content,
+                &format!("{base}/{i}/content/{locale}"),
+                &mut out,
+            );
+        }
+        for (j, item) in b.items.iter().enumerate() {
+            if let Some(schema) = &t.item_settings_schema {
+                walk_restricted(
+                    schema,
+                    schema,
+                    &item.settings,
+                    &format!("{base}/{i}/items/{j}/settings"),
+                    &mut out,
+                );
+            }
+            if let Some(schema) = &t.item_content_schema {
+                for (locale, content) in &item.content {
+                    walk_restricted(
+                        schema,
+                        schema,
+                        content,
+                        &format!("{base}/{i}/items/{j}/content/{locale}"),
+                        &mut out,
+                    );
+                }
+            }
+        }
     }
     out
 }
 
-/// Errors for restricted ids that point elsewhere. `found` maps an id to its product kind or
-/// category scope (ids missing from it no longer exist and are left to the other checks).
+/// Errors for restricted ids that point elsewhere. `found` maps an id to its product kind,
+/// category scope or media kind (`unusable:<reason>` for a media file that cannot be shown;
+/// products and categories missing from it no longer exist and are left to the other checks,
+/// a missing media file is an error).
 pub fn restricted_errors(refs: &[Restricted], found: &HashMap<Uuid, String>) -> Vec<FieldError> {
     refs.iter()
         .filter_map(|r| {
+            if r.ref_type == "media" {
+                let message = match found.get(&r.id).map(String::as_str) {
+                    None => "Ce fichier n'existe plus.".to_string(),
+                    Some(reason) if reason.starts_with("unusable:") => {
+                        reason["unusable:".len()..].to_string()
+                    }
+                    Some(kind) if r.allowed.iter().any(|a| a == kind) => return None,
+                    Some(_) => format!(
+                        "Ce champ attend {}.",
+                        r.allowed
+                            .iter()
+                            .map(|k| match k.as_str() {
+                                "image" => "une image",
+                                "video" => "une vidéo",
+                                _ => "un document",
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" ou ")
+                    ),
+                };
+                return Some(FieldError::new(r.path.clone(), "invalid_media", message));
+            }
             let actual = found.get(&r.id)?;
             if r.allowed.iter().any(|a| a == actual) {
                 return None;

@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_jobs j\n         SET status = 'running', attempts = j.attempts + 1, locked_by = $1,\n             locked_until = now() + make_interval(secs => $2), updated_at = now()\n         WHERE j.id = (\n             SELECT id FROM media_jobs\n             WHERE (status = 'queued' AND run_after <= now())\n                OR (status = 'running' AND locked_until < now())\n             ORDER BY run_after, id\n             LIMIT 1\n             FOR UPDATE SKIP LOCKED)\n         RETURNING j.id, j.media_id, j.kind, j.version, j.attempts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "media_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "attempts",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7e693e07698a324af15407704b333dcfa8ed098b3b0b2baf9e79b080450fa174"
+}

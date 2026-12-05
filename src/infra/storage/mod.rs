@@ -3,9 +3,12 @@
 //! Business code talks to [`ObjectStorage`]; [`gcs::GcsBucket`] is the production
 //! implementation. `memory::InMemoryStorage` backs the test-suite only (`test-utils` feature).
 //!
-//! One bucket holds public and private files. Its access control is fine-grained: the API writes
-//! every object itself (server to server, so the bucket needs no CORS) with its ACL
-//! ([`ObjectAcl`]); browsers never upload to the bucket directly.
+//! Two buckets ([`Buckets`]): the public one (fine-grained access control, every site photo
+//! written `publicRead`) and the private one (invoices, personal and internal files, never
+//! public, served through short-lived signed URLs). The API and the media worker write every
+//! object themselves (server to server, so no bucket needs CORS); browsers never upload to a
+//! bucket directly. Without `GCS_PRIVATE_BUCKET_NAME`, private files stay in the public bucket
+//! with a `private` ACL (development, and production until the private bucket is created).
 
 pub mod gcs;
 #[cfg(any(test, feature = "test-utils"))]
@@ -30,6 +33,12 @@ pub trait ObjectStorage: Send + Sync + 'static {
         download_filename: Option<&str>,
     ) -> Result<String, StorageError>;
 
+    /// Whole object, `None` if it does not exist (the media worker reads uploads with it).
+    async fn get(&self, key: &str) -> Result<Option<Bytes>, StorageError>;
+
+    /// Keys under `prefix` (every version of a media asset, abandoned uploads).
+    async fn list(&self, prefix: &str) -> Result<Vec<String>, StorageError>;
+
     /// Object metadata, `None` if the object does not exist.
     async fn head(&self, key: &str) -> Result<Option<ObjectMeta>, StorageError>;
 
@@ -46,8 +55,61 @@ pub trait ObjectStorage: Send + Sync + 'static {
     async fn check(&self) -> Result<(), StorageError>;
 }
 
-/// The application's bucket.
+/// One bucket.
 pub type SharedStorage = Arc<dyn ObjectStorage>;
+
+/// The application's two buckets. `private` may be the same bucket as `public` (see the module
+/// documentation).
+#[derive(Clone)]
+pub struct Buckets {
+    pub public: SharedStorage,
+    pub private: SharedStorage,
+}
+
+impl Buckets {
+    pub fn new(public: SharedStorage, private: SharedStorage) -> Self {
+        Self { public, private }
+    }
+
+    /// Both roles in one bucket.
+    pub fn single(bucket: SharedStorage) -> Self {
+        Self {
+            public: bucket.clone(),
+            private: bucket,
+        }
+    }
+
+    pub fn separate_private(&self) -> bool {
+        self.public.bucket_name() != self.private.bucket_name()
+    }
+
+    /// Where new files of this visibility go.
+    pub fn for_private(&self, private: bool) -> &SharedStorage {
+        if private { &self.private } else { &self.public }
+    }
+
+    /// The bucket a row names (`media_assets.bucket`): files written before the private bucket
+    /// existed stay readable where they are.
+    pub fn by_name(&self, name: &str) -> &SharedStorage {
+        if name == self.private.bucket_name() {
+            &self.private
+        } else {
+            &self.public
+        }
+    }
+
+    /// The bucket that holds a private file known by its key only (invoice PDFs): the private
+    /// bucket, else the public one where older files were written.
+    pub async fn locate_private(&self, key: &str) -> Result<&SharedStorage, StorageError> {
+        if self.separate_private()
+            && self.private.head(key).await?.is_none()
+            && self.public.head(key).await?.is_some()
+        {
+            return Ok(&self.public);
+        }
+        Ok(&self.private)
+    }
+}
 
 /// Access of one object, set when it is written (GCS predefined ACLs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +135,19 @@ pub struct PutOptions {
     pub content_type: String,
     pub acl: ObjectAcl,
     pub cache_control: Option<String>,
+    /// `inline; filename="..."` for PDFs and SVGs shown in the browser.
+    pub content_disposition: Option<String>,
+}
+
+impl PutOptions {
+    pub fn new(content_type: impl Into<String>, acl: ObjectAcl, cache_control: &str) -> Self {
+        Self {
+            content_type: content_type.into(),
+            acl,
+            cache_control: Some(cache_control.to_string()),
+            content_disposition: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

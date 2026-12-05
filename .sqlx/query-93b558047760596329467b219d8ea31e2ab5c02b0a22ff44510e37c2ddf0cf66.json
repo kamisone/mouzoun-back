@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE section_types SET preview_media_id = $2 WHERE preview_media_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "93b558047760596329467b219d8ea31e2ab5c02b0a22ff44510e37c2ddf0cf66"
+}

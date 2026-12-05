@@ -1443,3 +1443,53 @@ async fn the_email_editor_has_a_tab_per_language_and_validates_variables(db: PgP
         .await;
     assert_eq!(st, StatusCode::FORBIDDEN);
 }
+
+/// A strict language (German) is not published while the photos the product shows have no
+/// German alt text: the media alt texts are part of `completeness()`.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_strict_locale_needs_the_alt_text_of_the_cover(db: PgPool) {
+    let app = TestApp::new(db.clone()).await;
+    let de = tr("Nomadenzelt", "nomadenzelt", "Ein Zelt in den Dünen");
+    let id = stay(&app, json!({ "fr": fr(), "de": de })).await;
+    let cover = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO media_assets (id, bucket, object_key, original_filename, mime_type, kind, size_bytes)
+         VALUES ($1, 'test-bucket', 'media/2026/12/c/v1/original.jpg', 'c.jpg', 'image/jpeg', 'image', 10)",
+    )
+    .bind(cover)
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO media_asset_translations (media_asset_id, locale, alt_text) VALUES ($1, 'fr', 'Une khaïma')")
+        .bind(cover)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE products SET cover_media_id = $2 WHERE id = $1")
+        .bind(id)
+        .bind(cover)
+        .execute(&db)
+        .await
+        .unwrap();
+    go_live(&db, id).await;
+
+    let status = status_of(&app, "product", id, "de").await;
+    assert_eq!(status["complete"], false);
+    let alt = format!("media.{cover}.de.alt_text");
+    assert!(missing_paths(&status).contains(&alt), "{status}");
+    let (st, body) = locale_action(&app, "product", id, "de", "publish").await;
+    assert_eq!(
+        (st, body["error"]["code"].as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("translation_incomplete")
+        )
+    );
+
+    sqlx::query("INSERT INTO media_asset_translations (media_asset_id, locale, alt_text) VALUES ($1, 'de', 'Ein Nomadenzelt')")
+        .bind(cover)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(!missing_paths(&status_of(&app, "product", id, "de").await).contains(&alt));
+}

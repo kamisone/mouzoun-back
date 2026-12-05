@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM media_assets m\n                   WHERE (deleted_at IS NOT NULL) = $2 AND origin = 'library'\n                     AND ($1::text IS NULL OR kind = $1)\n                     AND ($3::text IS NULL OR search_text LIKE '%' || media_search_text($3) || '%')\n                     AND ($4::uuid IS NULL OR folder_id = $4)\n                     AND (NOT $5 OR NOT EXISTS (SELECT 1 FROM media_usages u WHERE u.media_id = m.id))\n                     AND ($6::text IS NULL OR EXISTS (SELECT 1 FROM media_usages u WHERE u.media_id = m.id AND u.entity_type = $6))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool",
+        "Text",
+        "Uuid",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "598aacd6dad1203a1051d9537a16578b0ebfc1578ba9428bdf3a329dca023f1c"
+}

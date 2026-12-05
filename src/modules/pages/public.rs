@@ -109,6 +109,81 @@ pub struct MediaView {
     /// Focal point as CSS `object-position` ("40% 60%").
     pub position: Option<String>,
     pub alt: Option<String>,
+    /// The shared media fields (`modules::media::resolve`): AVIF/WebP sources, colour,
+    /// focal point, texts, poster.
+    #[serde(default)]
+    pub srcset_avif: String,
+    #[serde(default)]
+    pub srcset_webp: String,
+    #[serde(default)]
+    pub dominant_color: Option<String>,
+    #[serde(default = "centre")]
+    pub focal: [f64; 2],
+    #[serde(default)]
+    pub decorative: bool,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub caption: Option<String>,
+    #[serde(default)]
+    pub credit: Option<String>,
+    #[serde(default)]
+    pub poster: Option<String>,
+    #[serde(default)]
+    pub duration: Option<i32>,
+}
+
+fn centre() -> [f64; 2] {
+    [0.5, 0.5]
+}
+
+impl From<crate::modules::media::resolve::ResolvedMedia> for MediaView {
+    fn from(m: crate::modules::media::resolve::ResolvedMedia) -> Self {
+        // `[{url, width}]` from the WebP sources (else the older ones), smallest first.
+        let source = if m.srcset_webp.is_empty() {
+            &m.srcset
+        } else {
+            &m.srcset_webp
+        };
+        let srcset = source
+            .split(", ")
+            .filter_map(|part| {
+                let (url, w) = part.rsplit_once(' ')?;
+                Some(Variant {
+                    url: url.to_string(),
+                    width: w.trim_end_matches('w').parse().ok()?,
+                })
+            })
+            .collect();
+        let position = Some(m.position());
+        let (blurhash, placeholder) = match m.blurhash {
+            Some(b) if b.starts_with("data:image/") => (None, Some(b)),
+            other => (other, None),
+        };
+        Self {
+            position,
+            id: m.id,
+            kind: m.kind,
+            mime_type: m.mime_type,
+            url: m.url,
+            width: m.width,
+            height: m.height,
+            srcset,
+            blurhash,
+            placeholder,
+            alt: m.alt,
+            srcset_avif: m.srcset_avif,
+            srcset_webp: m.srcset_webp,
+            dominant_color: m.dominant_color,
+            focal: m.focal,
+            decorative: m.decorative,
+            title: m.title,
+            caption: m.caption,
+            credit: m.credit,
+            poster: m.poster,
+            duration: m.duration,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -723,72 +798,18 @@ pub async fn media_views(
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows = sqlx::query!(
-        r#"SELECT m.id, m.kind, m.mime_type, m.storage_provider, m.object_key, m.width, m.height, m.blurhash,
-                  m.focal_x::float8 AS "focal_x?", m.focal_y::float8 AS "focal_y?", m.variants,
-                  COALESCE(NULLIF(t.alt_text, ''), d.alt_text) AS "alt?"
-           FROM media_assets m
-           LEFT JOIN media_asset_translations t ON t.media_asset_id = m.id AND t.locale = $2
-           LEFT JOIN media_asset_translations d ON d.media_asset_id = m.id AND d.locale = $3
-           WHERE m.id = ANY($1) AND m.deleted_at IS NULL AND m.visibility = 'public'"#,
+    let resolved = crate::modules::media::resolve::resolve(
+        &state.db,
+        &state.cache,
+        &state.media.storage(),
         ids,
         lang.locale,
-        lang.fill()
     )
-    .fetch_all(&state.db)
     .await?;
-    let mut out = HashMap::new();
-    for r in rows {
-        let site = r.storage_provider == "site";
-        let url_of = |key: &str| {
-            if site {
-                key.to_string()
-            } else {
-                state.media.public_url(key)
-            }
-        };
-        let mut srcset: Vec<Variant> = r
-            .variants
-            .as_object()
-            .map(|m| {
-                m.values()
-                    .filter_map(|v| {
-                        Some(Variant {
-                            url: url_of(v.get("key")?.as_str()?),
-                            width: v.get("width")?.as_i64()?,
-                        })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        srcset.sort_by_key(|v| v.width);
-        let (blurhash, placeholder) = match r.blurhash {
-            Some(b) if b.starts_with("data:image/") => (None, Some(b)),
-            other => (other, None),
-        };
-        out.insert(
-            r.id,
-            MediaView {
-                id: r.id,
-                kind: r.kind,
-                mime_type: r.mime_type,
-                url: url_of(&r.object_key),
-                width: r.width,
-                height: r.height,
-                srcset,
-                blurhash,
-                placeholder,
-                position: match (r.focal_x, r.focal_y) {
-                    (Some(x), Some(y)) => {
-                        Some(format!("{}% {}%", (x * 100.0).round(), (y * 100.0).round()))
-                    }
-                    _ => None,
-                },
-                alt: r.alt,
-            },
-        );
-    }
-    Ok(out)
+    Ok(resolved
+        .into_iter()
+        .map(|(id, m)| (id, MediaView::from(m)))
+        .collect())
 }
 
 // ---- Live data --------------------------------------------------------------------------------

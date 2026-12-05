@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id, t.code::text AS \"code!\",\n                  COALESCE((SELECT name FROM tag_translations x WHERE x.tag_id = t.id AND x.locale = 'fr'), t.code::text) AS \"name!\",\n                  (SELECT count(*) FROM media_tags mt WHERE mt.tag_id = t.id) AS \"media_count!\"\n           FROM tags t\n           WHERE $1::text IS NULL OR media_search_text(t.code::text || ' ' || COALESCE(\n                 (SELECT string_agg(name, ' ') FROM tag_translations x WHERE x.tag_id = t.id), ''))\n                 LIKE '%' || media_search_text($1) || '%'\n           ORDER BY 3 LIMIT 100",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "code!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "media_count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "253ec64b4b193a9292497380ad754f175fc8ff5c3669443a69c7a028df298608"
+}

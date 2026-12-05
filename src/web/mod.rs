@@ -44,6 +44,7 @@ pub fn router(state: AppState) -> Router {
                     .max(state.config.media.max_video_bytes),
             ),
         )
+        .merge(modules::media::settings_routes())
         .merge(modules::booking_admin::admin_routes())
         .merge(modules::catalog::admin_routes())
         .merge(modules::pages::admin_routes())

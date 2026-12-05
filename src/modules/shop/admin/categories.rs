@@ -408,6 +408,15 @@ async fn save(
         }
     };
 
+    crate::modules::media::usages::check_fields(
+        &mut tx,
+        &[(
+            cover,
+            crate::modules::media::usages::IMAGE,
+            "Image de couverture",
+        )],
+    )
+    .await?;
     // Cover: an image of the library with an alt text (French at least).
     if let Some(m) = cover
         && c.cover_media_id.is_some()

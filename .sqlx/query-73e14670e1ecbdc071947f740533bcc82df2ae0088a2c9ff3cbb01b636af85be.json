@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_jobs (media_id, kind, version, run_after)\n         VALUES ($1, $2, $3, now() + make_interval(secs => $4))\n         ON CONFLICT (media_id, kind) WHERE status IN ('queued', 'running')\n         DO UPDATE SET version = EXCLUDED.version, run_after = EXCLUDED.run_after",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "73e14670e1ecbdc071947f740533bcc82df2ae0088a2c9ff3cbb01b636af85be"
+}

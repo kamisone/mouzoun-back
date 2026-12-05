@@ -494,11 +494,11 @@ pub async fn seal_pending(
             .put(
                 &key,
                 Bytes::from(bytes),
-                &PutOptions {
-                    content_type: "application/pdf".into(),
-                    acl: ObjectAcl::Private,
-                    cache_control: Some("private, max-age=0, no-store".into()),
-                },
+                &PutOptions::new(
+                    "application/pdf",
+                    ObjectAcl::Private,
+                    "private, max-age=0, no-store",
+                ),
             )
             .await?;
         sealed += sqlx::query!(

@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, m.kind, m.mime_type, m.storage_provider, m.object_key, m.width, m.height,\n                  m.blurhash, m.dominant_color, m.focal_x::float8 AS \"focal_x?\", m.focal_y::float8 AS \"focal_y?\",\n                  m.variants, m.is_decorative, m.credit, m.duration_seconds,\n                  COALESCE(NULLIF(btrim(t.alt_text), ''), NULLIF(btrim(d.alt_text), '')) AS \"alt?\",\n                  COALESCE(NULLIF(btrim(t.title), ''), NULLIF(btrim(d.title), '')) AS \"title?\",\n                  COALESCE(NULLIF(btrim(t.caption), ''), NULLIF(btrim(d.caption), '')) AS \"caption?\"\n           FROM media_assets m\n           LEFT JOIN media_asset_translations t ON t.media_asset_id = m.id AND t.locale = $2\n           LEFT JOIN media_asset_translations d ON d.media_asset_id = m.id\n                AND d.locale = content_fallback($2)\n           WHERE m.id = ANY($1) AND m.deleted_at IS NULL AND m.visibility = 'public'\n             AND m.status = 'ready'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "mime_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "storage_provider",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "object_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "width",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "height",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "blurhash",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "dominant_color",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "focal_x?",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 10,
+        "name": "focal_y?",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 11,
+        "name": "variants",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 12,
+        "name": "is_decorative",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 13,
+        "name": "credit",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "duration_seconds",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 15,
+        "name": "alt?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 16,
+        "name": "title?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "caption?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null,
+      false,
+      false,
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "16ceff029ebf240b21c6d5d310fbc84c4c650e6118e10a00473963d885600a00"
+}

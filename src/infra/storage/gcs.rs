@@ -21,7 +21,7 @@ use google_cloud_storage::{
 };
 use serde_json::json;
 
-use super::{ObjectMeta, ObjectStorage, PutOptions, SharedStorage, StorageError};
+use super::{Buckets, ObjectMeta, ObjectStorage, PutOptions, StorageError};
 use crate::config::{GcsCredentials, StorageConfig};
 
 struct GcsClients {
@@ -33,13 +33,17 @@ struct GcsClients {
 pub struct GcsBucket {
     clients: Arc<GcsClients>,
     name: String,
+    /// The public bucket uses fine-grained access control: every object gets its ACL. The
+    /// private bucket never holds public objects, so its objects keep the bucket's default
+    /// (project-private) access, which also works under uniform bucket-level access.
+    set_acl: bool,
     /// Bucket resource name: `projects/_/buckets/<name>`.
     resource: String,
     public_base_url: String,
 }
 
-/// Builds the GCS clients and the bucket. Fails fast on malformed credentials.
-pub async fn connect(config: &StorageConfig) -> anyhow::Result<SharedStorage> {
+/// Builds the GCS clients and the buckets. Fails fast on malformed credentials.
+pub async fn connect(config: &StorageConfig) -> anyhow::Result<Buckets> {
     let (credentials, signer) = build_credentials(&config.credentials)?;
     let storage = Storage::builder()
         .with_credentials(credentials.clone())
@@ -57,19 +61,31 @@ pub async fn connect(config: &StorageConfig) -> anyhow::Result<SharedStorage> {
         signer,
     });
 
-    let bucket = Arc::new(GcsBucket::new(
-        clients,
+    let public = Arc::new(GcsBucket::new(
+        clients.clone(),
         &config.bucket,
         config.public_base_url.clone(),
+        true,
     ));
 
     // Signing is local: this proves the private key is usable before we accept traffic.
-    bucket
+    public
         .signed_download_url("__startup_check__", Duration::from_secs(60), None)
         .await
         .context("GCS credentials cannot sign URLs (check GCS_PRIVATE_KEY)")?;
 
-    Ok(bucket)
+    Ok(match &config.private_bucket {
+        Some(name) => Buckets::new(
+            public,
+            Arc::new(GcsBucket::new(
+                clients,
+                name,
+                format!("https://storage.googleapis.com/{name}"),
+                false,
+            )),
+        ),
+        None => Buckets::single(public),
+    })
 }
 
 fn build_credentials(creds: &GcsCredentials) -> anyhow::Result<(Credentials, Signer)> {
@@ -109,10 +125,11 @@ fn build_credentials(creds: &GcsCredentials) -> anyhow::Result<(Credentials, Sig
 }
 
 impl GcsBucket {
-    fn new(clients: Arc<GcsClients>, bucket: &str, public_base_url: String) -> Self {
+    fn new(clients: Arc<GcsClients>, bucket: &str, public_base_url: String, set_acl: bool) -> Self {
         Self {
             clients,
             name: bucket.to_owned(),
+            set_acl,
             resource: format!("projects/_/buckets/{bucket}"),
             public_base_url,
         }
@@ -126,10 +143,15 @@ impl ObjectStorage for GcsBucket {
             .clients
             .storage
             .write_object(&self.resource, key, bytes)
-            .set_content_type(&options.content_type)
-            .set_predefined_acl(options.acl.predefined());
+            .set_content_type(&options.content_type);
+        if self.set_acl {
+            write = write.set_predefined_acl(options.acl.predefined());
+        }
         if let Some(cc) = &options.cache_control {
             write = write.set_cache_control(cc);
+        }
+        if let Some(cd) = &options.content_disposition {
+            write = write.set_content_disposition(cd);
         }
         write.send_unbuffered().await.map_err(backend)?;
         Ok(())
@@ -154,6 +176,47 @@ impl ObjectStorage for GcsBucket {
             .sign_with(&self.clients.signer)
             .await
             .map_err(|e| StorageError::Signing(e.to_string()))
+    }
+
+    async fn get(&self, key: &str) -> Result<Option<Bytes>, StorageError> {
+        let mut response = match self
+            .clients
+            .storage
+            .read_object(&self.resource, key)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) if is_not_found(&e) => return Ok(None),
+            Err(e) => return Err(backend(e)),
+        };
+        let mut out = bytes::BytesMut::new();
+        while let Some(chunk) = response.next().await {
+            out.extend_from_slice(&chunk.map_err(backend)?);
+        }
+        Ok(Some(out.freeze()))
+    }
+
+    async fn list(&self, prefix: &str) -> Result<Vec<String>, StorageError> {
+        let mut keys = Vec::new();
+        let mut token = String::new();
+        loop {
+            let page = self
+                .clients
+                .control
+                .list_objects()
+                .set_parent(&self.resource)
+                .set_prefix(prefix)
+                .set_page_token(token)
+                .send()
+                .await
+                .map_err(backend)?;
+            keys.extend(page.objects.into_iter().map(|o| o.name));
+            if page.next_page_token.is_empty() {
+                return Ok(keys);
+            }
+            token = page.next_page_token;
+        }
     }
 
     async fn head(&self, key: &str) -> Result<Option<ObjectMeta>, StorageError> {

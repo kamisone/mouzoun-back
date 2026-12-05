@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM media_assets WHERE id = $1 AND status = 'uploading'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bd5b835ec10816e9d02b7167e39cf40a0458f8978b2c5d0a35f4b06c70691af4"
+}

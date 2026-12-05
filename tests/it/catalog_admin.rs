@@ -1671,7 +1671,16 @@ async fn the_public_page_carries_the_video_of_stays_activities_and_packages(db: 
         ),
     ] {
         let p = create(&app, kind, body).await;
-        let (st, _) = save(&app, kind, &p, json!({ "video_media_id": video })).await;
+        let (st, res) = save(&app, kind, &p, json!({ "video_media_id": video })).await;
+        // A private file or a photo is refused in the video field (French message).
+        if video.is_some() && !expected {
+            assert_eq!(
+                (st, res["error"]["code"].as_str()),
+                (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_media")),
+                "{res}"
+            );
+            continue;
+        }
         assert_eq!(st, StatusCode::OK);
         sqlx::query(
             "UPDATE products SET status = 'published', published_at = now() WHERE id = $1::uuid",

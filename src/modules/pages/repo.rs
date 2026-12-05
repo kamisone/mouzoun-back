@@ -383,6 +383,35 @@ pub async fn write_refs(
     Ok(())
 }
 
+/// Image URLs of the media library written in a section's HTML (the HTML section), kept in
+/// `media_references` so the library knows the file is used there (`media_usages`).
+pub async fn write_html_media_refs(
+    conn: &mut PgConnection,
+    block_id: Uuid,
+    html: &str,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "DELETE FROM media_references WHERE entity_type = 'page_section' AND entity_id = $1 AND field = 'html'",
+        block_id.to_string()
+    )
+    .execute(&mut *conn)
+    .await?;
+    let ids = crate::modules::media::usages::ids_in_urls(html);
+    if ids.is_empty() {
+        return Ok(());
+    }
+    sqlx::query!(
+        "INSERT INTO media_references (media_id, entity_type, entity_id, field)
+         SELECT id, 'page_section', $2, 'html' FROM media_assets WHERE id = ANY($1)
+         ON CONFLICT DO NOTHING",
+        &ids,
+        block_id.to_string()
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Page texts per locale.
 pub async fn page_texts(
     conn: &mut PgConnection,

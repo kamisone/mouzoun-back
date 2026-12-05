@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE content_block_translations SET content = regexp_replace(content::text, $2, $3, 'g')::jsonb\n         WHERE content_block_id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3a9e5eced58d93666b87a87cb369d022fecd0986fdcebfcd5e5c81d36f6d5f0b"
+}

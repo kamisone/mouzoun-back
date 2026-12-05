@@ -74,8 +74,9 @@ async fn media_urls(
         return Ok(HashMap::new());
     }
     let rows = sqlx::query!(
-        "SELECT id, storage_provider, object_key FROM media_assets
-         WHERE id = ANY($1) AND deleted_at IS NULL AND visibility = 'public' AND kind = 'image'",
+        "SELECT id, storage_provider, object_key, variants FROM media_assets
+         WHERE id = ANY($1) AND deleted_at IS NULL AND visibility = 'public' AND kind = 'image'
+           AND status = 'ready'",
         ids
     )
     .fetch_all(conn)
@@ -86,7 +87,14 @@ async fn media_urls(
             let url = if r.storage_provider == "site" {
                 absolute(base, &r.object_key)
             } else {
-                state.media.public_url(&r.object_key)
+                // Search engines get a large rendition, not the original file.
+                state
+                    .media
+                    .public_url(&crate::modules::media::resolve::display_key(
+                        &r.object_key,
+                        &r.variants,
+                        1600,
+                    ))
             };
             (r.id, url)
         })

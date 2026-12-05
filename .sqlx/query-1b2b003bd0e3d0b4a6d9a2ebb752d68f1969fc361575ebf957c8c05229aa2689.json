@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_assets SET\n                 status = 'ready', processing_error = NULL, processed_at = now(),\n                 version = $2, pending_version = NULL,\n                 replaced_at = CASE WHEN $18 THEN now() ELSE replaced_at END,\n                 original_filename = CASE WHEN $18 THEN COALESCE(pending_filename, original_filename) ELSE original_filename END,\n                 checksum_sha256 = CASE WHEN $18 THEN COALESCE(pending_checksum, checksum_sha256) ELSE checksum_sha256 END,\n                 pending_filename = NULL, pending_checksum = NULL,\n                 focal_x = CASE WHEN $19 THEN NULL ELSE focal_x END,\n                 focal_y = CASE WHEN $19 THEN NULL ELSE focal_y END,\n                 object_key = COALESCE($3, object_key), mime_type = COALESCE($4, mime_type),\n                 size_bytes = COALESCE($5, size_bytes),\n                 width = COALESCE($6, width), height = COALESCE($7, height),\n                 duration_seconds = COALESCE($8, duration_seconds), page_count = COALESCE($9, page_count),\n                 has_alpha = COALESCE($10, has_alpha), is_animated = COALESCE($11, is_animated),\n                 dominant_color = COALESCE($12, dominant_color), blurhash = COALESCE($13, blurhash),\n                 taken_at = COALESCE($14, taken_at), camera = COALESCE($15, camera),\n                 variants = $16, variants_spec = $17\n             WHERE id = $1 AND (version = $2 OR pending_version = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text",
+        "Text",
+        "Int8",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Bool",
+        "Bool",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Jsonb",
+        "Int4",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b2b003bd0e3d0b4a6d9a2ebb752d68f1969fc361575ebf957c8c05229aa2689"
+}
