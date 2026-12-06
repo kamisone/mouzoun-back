@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (status = 'pending' OR (status IN ('approved', 'rejected') AND edit_until > $2)) AS \"ok!\"\n                   FROM reviews WHERE request_id = $1 AND subject_type = 'camp'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ok!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "13dd165dfcd345667bdc5020d771aa4ac312ba919a36b68676d9f94e84a98e2a"
+}

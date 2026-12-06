@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE settings SET value = CASE WHEN $2::jsonb = 'null'::jsonb THEN value - $1 ELSE jsonb_set(value, ARRAY[$1], $2) END,\n                updated_by = $3, updated_at = now()\n         WHERE key = 'reviews.launch_checks'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Jsonb",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1fbba801df04c7d5504a1272fd79d12c40e0e332f03bb826a8b1e60365216451"
+}

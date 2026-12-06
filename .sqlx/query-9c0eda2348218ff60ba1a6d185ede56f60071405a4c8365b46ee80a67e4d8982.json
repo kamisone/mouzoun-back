@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.email::text AS \"email!\", u.full_name\n           FROM users u\n           WHERE u.status = 'active' AND u.is_staff AND u.deleted_at IS NULL\n             AND EXISTS (SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id\n                         WHERE ur.user_id = u.id AND rp.permission_code = 'reviews.moderate')\n             AND COALESCE(\n                   (SELECT np.enabled FROM notification_preferences np\n                     WHERE np.user_id = u.id AND np.category = 'review_alerts' AND np.channel = 'email'),\n                   EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id\n                           WHERE ur.user_id = u.id AND ro.code IN ('super_admin', 'manager')))\n           ORDER BY u.email",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "full_name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "9c0eda2348218ff60ba1a6d185ede56f60071405a4c8365b46ee80a67e4d8982"
+}

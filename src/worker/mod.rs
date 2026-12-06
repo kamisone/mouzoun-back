@@ -67,7 +67,16 @@ pub fn registry(
         .register(Arc::new(
             crate::services::shop::emails::InvoiceHandler::new(
                 pool.clone(),
-                storage.map(|b| b.private),
+                storage.clone().map(|b| b.private),
+            ),
+        ))
+        .register(Arc::new(
+            crate::services::reviews::emails::ReviewEmailHandler::new(pool.clone(), mailer.clone()),
+        ))
+        .register(Arc::new(
+            crate::services::reviews::notify::ReviewPhotoHandler::new(
+                pool.clone(),
+                storage.clone(),
             ),
         ))
         // Stored provider events are parsed the Stripe way (the fake provider sends the same).

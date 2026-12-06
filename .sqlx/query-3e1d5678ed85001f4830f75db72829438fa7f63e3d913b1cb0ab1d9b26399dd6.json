@@ -1,0 +1,70 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rp.id, rp.reason, rp.details, rp.reporter_email::text AS \"email?\", rp.status, rp.created_at,\n                  rp.handled_at, rp.handling_note, u.full_name AS \"handled_by?\"\n           FROM review_reports rp LEFT JOIN users u ON u.id = rp.handled_by\n           WHERE rp.review_id = $1 ORDER BY rp.created_at DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "details",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "email?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "handled_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "handling_note",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "handled_by?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "3e1d5678ed85001f4830f75db72829438fa7f63e3d913b1cb0ab1d9b26399dd6"
+}

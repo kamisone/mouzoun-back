@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_assets SET visibility = 'private', bucket = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c70da63a17705fcbd72e24a1cd24308b7898d6fa77ddb7f8070b4b97f8dc2be4"
+}

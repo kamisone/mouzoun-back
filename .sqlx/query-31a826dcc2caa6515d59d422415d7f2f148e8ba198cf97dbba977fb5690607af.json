@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT count(*) FROM review_uploads u JOIN media_assets a ON a.id = u.media_id\n                   WHERE u.request_id = $1 AND a.deleted_at IS NULL AND a.status <> 'failed')\n                + (SELECT count(*) FROM review_media m JOIN reviews r ON r.id = m.review_id\n                   WHERE r.request_id = $1 AND m.status <> 'rejected') AS \"n!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "31a826dcc2caa6515d59d422415d7f2f148e8ba198cf97dbba977fb5690607af"
+}

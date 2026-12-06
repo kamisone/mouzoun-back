@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rm.media_id, rm.status, rm.sort_order, m.origin, m.visibility,\n                  t.alt_text AS \"alt?\"\n           FROM review_media rm JOIN media_assets m ON m.id = rm.media_id\n           LEFT JOIN media_asset_translations t ON t.media_asset_id = m.id AND t.locale = $2\n           WHERE rm.review_id = $1 ORDER BY rm.sort_order",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "sort_order",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "origin",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "visibility",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "alt?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "949916b29d17d24c56f5f221c357e33d4b667985635f578895f7e9aedfcab6bc"
+}

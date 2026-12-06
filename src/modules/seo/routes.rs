@@ -167,6 +167,12 @@ pub fn segment(section: &str, locale: &str) -> &'static str {
         ("shop", "fr" | "ar") => "boutique",
         ("shop", "es") => "tienda",
         ("shop", _) => "shop",
+        // Guest reviews: the public list (`/avis`) and the tokenised form (`/avis/{token}`).
+        ("reviews", "fr") => "avis",
+        ("reviews", "ar") => "تقييم",
+        ("reviews", "es") => "opiniones",
+        ("reviews", "de") => "bewertungen",
+        ("reviews", _) => "reviews",
         _ => "",
     }
 }

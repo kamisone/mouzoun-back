@@ -55,6 +55,12 @@ pub enum Source {
         vars: Value,
         attachments: Vec<super::sender::Attachment>,
     },
+    /// Review emails: explicit variables and, for requests and reminders, the one-click
+    /// unsubscribe URL (`List-Unsubscribe` headers).
+    Review {
+        vars: Value,
+        unsubscribe_url: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -139,6 +145,12 @@ impl Mailer {
             attachments: match &job.source {
                 Source::Shop { attachments, .. } => attachments.clone(),
                 _ => vec![],
+            },
+            list_unsubscribe: match &job.source {
+                Source::Review {
+                    unsubscribe_url, ..
+                } => unsubscribe_url.clone(),
+                _ => None,
             },
         };
         match self.sender.send(message).await {

@@ -1,0 +1,114 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rp.id, rp.review_id, rp.reason, rp.details, rp.reporter_email::text AS \"email?\", rp.status,\n                  rp.created_at, rp.handled_at, rp.handling_note, u.full_name AS \"handled_by?\",\n                  r.rating, r.display_name, r.status AS review_status, r.body, r.title,\n                  count(*) OVER () AS \"total!\"\n           FROM review_reports rp\n           JOIN reviews r ON r.id = rp.review_id\n           LEFT JOIN users u ON u.id = rp.handled_by\n           WHERE ($1 = 'all' OR rp.status = $1)\n           ORDER BY rp.created_at DESC LIMIT $2 OFFSET $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "review_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "details",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "email?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "handled_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "handling_note",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "handled_by?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "rating",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 11,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "review_status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 15,
+        "name": "total!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "27b7640dd795cbde9e9bc6f81dfced9cf1ee329e18fb199a33ff03cb152eb797"
+}

@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.id, o.status, o.rating, o.created_at, o.display_name, o.subject_type, o.request_id,\n                  (o.customer_id IS NOT NULL AND o.customer_id = r.customer_id) AS \"same_customer!\",\n                  (o.ip_hash IS NOT NULL AND o.ip_hash = r.ip_hash) AS \"same_ip!\",\n                  (oq.email IS NOT NULL AND oq.email = rq.email) AS \"same_email!\"\n           FROM reviews r\n           LEFT JOIN review_requests rq ON rq.id = r.request_id\n           JOIN reviews o ON o.id <> r.id\n           LEFT JOIN review_requests oq ON oq.id = o.request_id\n           WHERE r.id = $1\n             AND ((o.customer_id IS NOT NULL AND o.customer_id = r.customer_id)\n                  OR (o.ip_hash IS NOT NULL AND o.ip_hash = r.ip_hash)\n                  OR (oq.email IS NOT NULL AND oq.email = rq.email))\n           ORDER BY o.created_at DESC LIMIT 20",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "rating",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "subject_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "request_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "same_customer!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 8,
+        "name": "same_ip!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "same_email!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "acbaf356a7b581aafaf5c9a1c0bed5b9574cedd5c85763aa9279c2b796ddc34b"
+}

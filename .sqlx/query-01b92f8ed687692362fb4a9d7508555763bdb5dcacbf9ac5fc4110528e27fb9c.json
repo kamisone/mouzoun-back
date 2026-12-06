@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE settings SET value = 'false'::jsonb WHERE key = 'reviews.request.enabled'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "01b92f8ed687692362fb4a9d7508555763bdb5dcacbf9ac5fc4110528e27fb9c"
+}

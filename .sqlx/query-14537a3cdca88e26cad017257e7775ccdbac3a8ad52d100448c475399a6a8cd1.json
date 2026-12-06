@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH r AS (\n               SELECT id, rating, sub_ratings, published_at FROM reviews\n               WHERE status = 'approved' AND incentive_disclosure IS NULL\n                 AND subject_type = $1 AND product_id IS NOT DISTINCT FROM $2\n           ),\n           subs AS (\n               SELECT s.key, round(avg(s.value::numeric), 2) AS avg, count(*) AS n\n               FROM r, jsonb_each_text(r.sub_ratings) AS s (key, value)\n               WHERE s.value ~ '^[1-5]$'\n               GROUP BY s.key\n           )\n           INSERT INTO review_summaries (subject_type, product_id, review_count, rating_avg, rating_histogram,\n                                         sub_rating_avgs, photo_count, last_published_at, updated_at)\n           SELECT $1, $2, count(*), round(avg(r.rating), 2),\n                  ARRAY[count(*) FILTER (WHERE rating = 1), count(*) FILTER (WHERE rating = 2),\n                        count(*) FILTER (WHERE rating = 3), count(*) FILTER (WHERE rating = 4),\n                        count(*) FILTER (WHERE rating = 5)]::int[],\n                  COALESCE((SELECT jsonb_object_agg(key, jsonb_build_object('avg', avg, 'count', n)) FROM subs), '{}'),\n                  (SELECT count(*) FROM review_media m JOIN r r2 ON r2.id = m.review_id WHERE m.status = 'approved'),\n                  max(r.published_at), now()\n           FROM r\n           ON CONFLICT (subject_type, product_id) DO UPDATE SET\n               review_count = EXCLUDED.review_count, rating_avg = EXCLUDED.rating_avg,\n               rating_histogram = EXCLUDED.rating_histogram, sub_rating_avgs = EXCLUDED.sub_rating_avgs,\n               photo_count = EXCLUDED.photo_count, last_published_at = EXCLUDED.last_published_at,\n               updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "14537a3cdca88e26cad017257e7775ccdbac3a8ad52d100448c475399a6a8cd1"
+}

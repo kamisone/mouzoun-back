@@ -11,7 +11,9 @@
 //!   in Africa/Casablanca time; `button(url, label)` — a call-to-action button;
 //! - partials: `{% include "booking_summary.html" %}` (needs `booking`, `lines`) and
 //!   `{% include "cancellation_policy.html" %}` (needs `policy`), `{% include "order_summary.html" %}`
-//!   (shop orders: needs `order`, `lines`).
+//!   (shop orders: needs `order`, `lines`); reviews: `review_stars.html` (five clickable stars),
+//!   `review_footer.html` (why this email, policy and unsubscribe links), `review_google.html`
+//!   (the Google share card, only when a Google link is set), all three need `review`.
 //!
 //! Rendering is strict: an unknown variable or attribute is an error, never an empty string.
 
@@ -27,7 +29,7 @@ use super::{
 
 const LAYOUT: &str = include_str!("templates/layout.html");
 /// `(name, source)` of the partials templates may include.
-const PARTIALS: [(&str, &str); 4] = [
+const PARTIALS: [(&str, &str); 7] = [
     (
         "booking_summary.html",
         include_str!("templates/booking_summary.html"),
@@ -43,6 +45,18 @@ const PARTIALS: [(&str, &str); 4] = [
     (
         "order_legal.html",
         include_str!("templates/order_legal.html"),
+    ),
+    (
+        "review_stars.html",
+        include_str!("templates/review_stars.html"),
+    ),
+    (
+        "review_footer.html",
+        include_str!("templates/review_footer.html"),
+    ),
+    (
+        "review_google.html",
+        include_str!("templates/review_google.html"),
     ),
 ];
 /// Helpers and builtins: never "unknown variables".

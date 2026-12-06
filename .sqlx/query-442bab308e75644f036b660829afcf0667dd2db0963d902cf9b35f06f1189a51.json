@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reviews SET reply_body = $2, reply_locale = $3, reply_updated_at = $4,\n                replied_at = COALESCE(replied_at, $4), replied_by = COALESCE(replied_by, $5),\n                reply_notified_at = CASE WHEN $6 THEN $4 ELSE reply_notified_at END\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "442bab308e75644f036b660829afcf0667dd2db0963d902cf9b35f06f1189a51"
+}

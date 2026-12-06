@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reviews SET display_name = $2, author_name = '', customer_id = NULL, ip_hash = NULL,\n                    edit_token_hash = NULL, edit_until = NULL\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70209c9815ba90380b4db817630cfa72e78c133429ed9b0fb9364877eca4d54a"
+}

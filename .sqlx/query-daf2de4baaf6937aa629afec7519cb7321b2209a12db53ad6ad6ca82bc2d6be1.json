@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT product_id AS \"product_id!\", rating_avg::float8 AS \"avg!\", review_count\n           FROM review_summaries\n           WHERE subject_type = 'product' AND product_id = ANY($1) AND review_count >= GREATEST($2, 1)\n             AND rating_avg IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "product_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "avg!",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 2,
+        "name": "review_count",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      false
+    ]
+  },
+  "hash": "daf2de4baaf6937aa629afec7519cb7321b2209a12db53ad6ad6ca82bc2d6be1"
+}

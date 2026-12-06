@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_reports SET ip_hash = NULL, reporter_email = NULL\n         WHERE (ip_hash IS NOT NULL OR reporter_email IS NOT NULL) AND created_at < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af6f626274a964b3b3f74613553b9fd5eec3fcbfa444004ee130eb0cc0e5f30b"
+}

@@ -14,6 +14,7 @@ pub mod outbox;
 pub mod payments;
 pub mod pdf;
 pub mod pricing;
+pub mod reviews;
 pub mod settings;
 pub mod shop;
 pub mod translate;

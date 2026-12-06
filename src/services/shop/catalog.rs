@@ -362,8 +362,11 @@ pub async fn list(
                        WHERE l.variant_id = pv.id AND s.is_active AND s.fulfills_online_orders AND (s.legal_entity_id IS NULL OR s.legal_entity_id = shop_entity_id())) lv ON true
                    WHERE pv.product_id = p.id AND pv.status = 'active' AND pv.deleted_at IS NULL
                ) v ON v.variants > 0
-               LEFT JOIN LATERAL (SELECT avg(rating)::float8 AS avg, count(*) AS n FROM reviews
-                                  WHERE product_id = p.id AND status = 'approved') r ON true
+               -- Stars from the review summary (services::reviews), only past the display threshold.
+               LEFT JOIN LATERAL (SELECT rs.rating_avg::float8 AS avg, rs.review_count::int8 AS n FROM review_summaries rs
+                                  WHERE rs.subject_type = 'product' AND rs.product_id = p.id
+                                    AND rs.review_count >= GREATEST(1, (SELECT (value #>> '{}')::int FROM settings
+                                                                       WHERE key = 'reviews.min_count_to_display'))) r ON true
                WHERE p.kind = 'shop_product' AND p.status = 'published' AND p.deleted_at IS NULL
                  -- Strict locales (es, de): only what is published in that language.
                  AND (NOT locale_is_strict($1) OR t.published_at IS NOT NULL)
@@ -827,16 +830,6 @@ pub async fn detail(
         .map(|c| json!({ "name": c.name, "harvest_months": c.harvest_months })),
         None => None,
     };
-    let reviews = sqlx::query!(
-        r#"SELECT avg(rating)::float8 AS avg, count(*) AS "count!",
-                  COALESCE(jsonb_agg(jsonb_build_object('author', author_name, 'rating', rating, 'title', title, 'body', body,
-                           'verified', order_id IS NOT NULL, 'date', created_at) ORDER BY created_at DESC)
-                           FILTER (WHERE rn <= 6), '[]') AS "latest!"
-           FROM (SELECT *, row_number() OVER (ORDER BY created_at DESC) AS rn FROM reviews WHERE product_id = $1 AND status = 'approved') r"#,
-        p.id
-    )
-    .fetch_one(&mut *conn)
-    .await?;
     let related = sqlx::query!(
         r#"SELECT p.id, COALESCE(t.name, d.name) AS "name!", COALESCE(t.slug, d.slug) AS "slug!", m.object_key AS "image_key?",
                   m.variants AS "image_variants?",
@@ -947,7 +940,8 @@ pub async fn detail(
         "season": { "from": p.available_from, "until": p.available_until },
         "origin_place": origin,
         "crop": crop,
-        "reviews": { "average": reviews.avg, "count": reviews.count, "latest": reviews.latest },
+        // Filled by the handler from the review service (summary, first page, JSON-LD fragment).
+        "reviews": null,
         "related": related,
         "slugs": slugs,
         "max_quantity": max_qty,

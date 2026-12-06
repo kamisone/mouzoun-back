@@ -36,6 +36,8 @@ pub struct EmailSettings {
     /// Signs the booking links (derived from `JWT_SECRET`).
     pub link_secret: String,
     pub reply_to: Option<String>,
+    /// Public API base (`API_PUBLIC_URL`): one-click unsubscribe links (`List-Unsubscribe`).
+    pub api_public_url: String,
 }
 
 impl EmailSettings {
@@ -45,6 +47,7 @@ impl EmailSettings {
             media_base_url: config.storage.public_base_url.clone(),
             link_secret: config.jwt_secret.clone(),
             reply_to: config.email.reply_to.clone(),
+            api_public_url: config.booking.api_public_url.clone(),
         }
     }
 }

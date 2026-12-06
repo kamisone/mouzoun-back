@@ -1,0 +1,82 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.id, b.status, b.customer_id, c.user_id, c.email::text AS \"email!\", b.locale,\n                  b.arrival_date, b.departure_date, b.checked_out_at,\n                  (SELECT max(s.ends_at) FROM booking_items bi JOIN activity_slots s ON s.id = bi.activity_slot_id\n                    WHERE bi.booking_id = b.id AND bi.status = 'active') AS last_slot_end,\n                  ARRAY(SELECT DISTINCT bi.product_id FROM booking_items bi\n                        WHERE bi.booking_id = b.id AND bi.status = 'active' AND bi.parent_item_id IS NULL\n                          AND bi.product_kind IN ('accommodation', 'activity', 'package')) AS \"product_ids!\"\n           FROM bookings b\n           JOIN customers c ON c.id = b.customer_id\n           WHERE b.status IN ('completed', 'checked_in')\n             AND c.email IS NOT NULL AND c.anonymized_at IS NULL AND c.deleted_at IS NULL\n             AND COALESCE(b.departure_date, b.arrival_date) >= $1\n             AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.booking_id = b.id)\n           ORDER BY COALESCE(b.departure_date, b.arrival_date)\n           LIMIT 200",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "customer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "email!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "arrival_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 7,
+        "name": "departure_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 8,
+        "name": "checked_out_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "last_slot_end",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "product_ids!",
+        "type_info": "UuidArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "dcaf4fb7d4865bbe6e9ed9cd8b18a58d756cad4430905e24fef9480a657991f5"
+}

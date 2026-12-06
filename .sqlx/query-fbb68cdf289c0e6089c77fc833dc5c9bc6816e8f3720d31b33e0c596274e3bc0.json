@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reviews r SET moderation_note = NULLIF($2, '')\n             FROM (SELECT moderation_note FROM reviews WHERE id = $1 FOR UPDATE) old\n             WHERE r.id = $1 RETURNING old.moderation_note",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "moderation_note",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "fbb68cdf289c0e6089c77fc833dc5c9bc6816e8f3720d31b33e0c596274e3bc0"
+}

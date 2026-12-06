@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NOT enabled AS \"off!\" FROM notification_preferences\n           WHERE user_id = $1 AND category = 'reviews' AND channel = 'email'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "off!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1ac74f449932ae0899093daf84646e51e8171d395c2c33394c2bfbad65fa36c5"
+}

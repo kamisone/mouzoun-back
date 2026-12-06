@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_media SET status = 'rejected' WHERE review_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2ad52746f8672439cd368ee43ac05f9c9baa8720f7154d8cfe0fc79a1ea90138"
+}

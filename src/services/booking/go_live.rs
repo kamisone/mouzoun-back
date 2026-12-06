@@ -175,7 +175,8 @@ pub async fn run(pool: &PgPool, config: &Config, now: DateTime<Utc>) -> sqlx::Re
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
 
-    let checks = vec![
+    let reviews = review_checks(pool).await?;
+    let mut checks = vec![
         check(
             "prices",
             true,
@@ -205,6 +206,8 @@ pub async fn run(pool: &PgPool, config: &Config, now: DateTime<Utc>) -> sqlx::Re
         check("payments_verified", false, payment_advice),
         check("emails", production, emails),
     ];
+    // Guest reviews come last: templates and policy page checked, then requests turned on.
+    checks.extend(reviews);
     Ok(Checklist {
         ready: checks.iter().all(|c| c.ok || !c.required),
         enabled,
@@ -212,4 +215,96 @@ pub async fn run(pool: &PgPool, config: &Config, now: DateTime<Utc>) -> sqlx::Re
         payments,
         checked_at: now,
     })
+}
+
+/// Review email templates every guest can receive (`review_new_staff` is staff-only, French).
+pub const REVIEW_TEMPLATES: &[&str] = &[
+    "review_request",
+    "review_reminder",
+    "review_published",
+    "review_rejected",
+    "review_reply",
+];
+
+/// Whether `reviews.launch_checks` holds the owner's confirmation for `item`.
+pub fn confirmed(checks: &Value, item: &str) -> bool {
+    checks.get(item).and_then(|c| c.get("at")).is_some()
+}
+
+/// The three review items, in order: templates, policy page (each computed, then confirmed by
+/// the owner), review requests turned on (only possible after both confirmations).
+async fn review_checks(pool: &PgPool) -> sqlx::Result<Vec<Check>> {
+    let launch =
+        sqlx::query_scalar!("SELECT value FROM settings WHERE key = 'reviews.launch_checks'")
+            .fetch_optional(pool)
+            .await?
+            .unwrap_or(Value::Null);
+    let codes: Vec<String> = REVIEW_TEMPLATES.iter().map(|c| c.to_string()).collect();
+    let missing_templates = sqlx::query!(
+        r#"SELECT c.code AS "code!", l.code AS "locale!"
+           FROM unnest($1::text[]) AS c(code) CROSS JOIN locales l
+           WHERE l.is_active AND NOT EXISTS (
+               SELECT 1 FROM email_templates t JOIN email_template_translations tt ON tt.email_template_id = t.id
+               WHERE t.code = c.code::citext AND t.is_active AND tt.locale = l.code)
+           ORDER BY c.code, l.sort_order"#,
+        &codes
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut templates: Vec<Value> = missing_templates
+        .into_iter()
+        .map(|m| json!({ "missing": "template", "code": m.code, "locale": m.locale }))
+        .collect();
+    if !confirmed(&launch, "templates") {
+        templates.push(json!({ "missing": "unchecked" }));
+    }
+
+    let page = sqlx::query!(
+        r#"SELECT p.id, p.status FROM settings s JOIN pages p ON p.id::text = s.value #>> '{}'
+           WHERE s.key = 'reviews.policy_page_id' AND p.deleted_at IS NULL"#
+    )
+    .fetch_optional(pool)
+    .await?;
+    let mut policy = vec![];
+    match page {
+        None => policy.push(json!({ "missing": "page" })),
+        Some(p) => {
+            if p.status != "published" {
+                policy.push(json!({ "missing": "unpublished" }));
+            }
+            let locales = sqlx::query_scalar!(
+                "SELECT l.code FROM locales l WHERE l.is_active
+                   AND NOT EXISTS (SELECT 1 FROM page_translations t WHERE t.page_id = $1 AND t.locale = l.code)
+                 ORDER BY l.sort_order",
+                p.id
+            )
+            .fetch_all(pool)
+            .await?;
+            policy.extend(
+                locales
+                    .into_iter()
+                    .map(|l| json!({ "missing": "locale", "locale": l })),
+            );
+        }
+    }
+    if !confirmed(&launch, "policy") {
+        policy.push(json!({ "missing": "unchecked" }));
+    }
+
+    let requests_on =
+        sqlx::query_scalar!("SELECT value FROM settings WHERE key = 'reviews.request.enabled'")
+            .fetch_optional(pool)
+            .await?
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+    let requests = if requests_on {
+        vec![]
+    } else {
+        vec![json!({ "missing": "requests_off" })]
+    };
+    Ok(vec![
+        check("review_templates", false, templates),
+        check("review_policy", false, policy),
+        check("review_requests", false, requests),
+    ])
 }

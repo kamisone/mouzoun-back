@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.status, r.email::text AS \"email!\", r.locale, c.first_name AS \"first_name?\",\n                      c.preferred_locale, b.arrival_date, b.departure_date, o.completed_at AS \"order_completed_at?\"\n               FROM review_requests r\n               LEFT JOIN customers c ON c.id = r.customer_id\n               LEFT JOIN bookings b ON b.id = r.booking_id\n               LEFT JOIN orders o ON o.id = r.order_id\n               WHERE r.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "email!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "first_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "preferred_locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "arrival_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 6,
+        "name": "departure_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 7,
+        "name": "order_completed_at?",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "22ca85e6470f5437a521b9b9f23f60e64ea072933d3de4dd7d01f04d8f0b316d"
+}

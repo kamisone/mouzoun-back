@@ -52,7 +52,7 @@ pub async fn staff_for(pool: &PgPool, email: Option<&str>) -> anyhow::Result<Sta
     Ok(Staff { id, permissions })
 }
 
-fn rich_text(bodies: BTreeMap<String, serde_json::Value>) -> BlockDraft {
+pub(crate) fn rich_text(bodies: BTreeMap<String, serde_json::Value>) -> BlockDraft {
     BlockDraft {
         id: Uuid::now_v7(),
         block_type: "rich_text".into(),

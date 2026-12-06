@@ -41,6 +41,8 @@ async fn main() -> anyhow::Result<()> {
                     media_base_url: std::env::var("GCS_PUBLIC_BASE_URL").unwrap_or_default(),
                     link_secret: std::env::var("JWT_SECRET").unwrap_or_default(),
                     reply_to: email.reply_to.clone(),
+                    api_public_url: std::env::var("API_PUBLIC_URL")
+                        .unwrap_or_else(|_| "http://localhost:8080".into()),
                 };
                 (settings, email)
             }

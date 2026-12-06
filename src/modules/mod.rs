@@ -14,6 +14,7 @@ pub mod emails;
 pub mod i18n;
 pub mod media;
 pub mod pages;
+pub mod reviews;
 pub mod seo;
 pub mod shop;
 pub mod translations;

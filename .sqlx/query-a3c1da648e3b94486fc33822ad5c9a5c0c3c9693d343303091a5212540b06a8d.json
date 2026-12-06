@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_requests SET status = 'cancelled', cancel_reason = $2\n         WHERE booking_id = $1 AND status = ANY($3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a3c1da648e3b94486fc33822ad5c9a5c0c3c9693d343303091a5212540b06a8d"
+}

@@ -344,6 +344,24 @@ pub async fn render(
             crate::services::shop::legal_pages::render_content(&mut s.content, &values);
         }
     }
+    // One Campground node per page: the home page always has it (with the camp's rating),
+    // several camp testimonials sections add it once.
+    let is_camp = |v: &Value| v.get("@type").and_then(Value::as_str) == Some("Campground");
+    let mut seen = false;
+    json_ld.retain(|v| !is_camp(v) || !std::mem::replace(&mut seen, true));
+    if snapshot.page.page_type == "home" && !seen {
+        let settings = crate::services::reviews::settings::ReviewSettings::load(&state.db).await?;
+        let summary = crate::services::reviews::public::cached_summary(
+            &state.db,
+            &state.cache,
+            &settings,
+            None,
+        )
+        .await?;
+        json_ld.push(
+            crate::modules::reviews::camp_node(state, &settings, lang.locale, &summary).await?,
+        );
+    }
     let page = page_meta(state, snapshot, revision, lang).await?;
     let site = public_settings(state, &["site.opening_date", "site.status"]).await?;
     let variables = json!({ "opening_date": site.get("site.opening_date"), "site_status": site.get("site.status") });
@@ -940,6 +958,7 @@ async fn section_data(
         // The preview only: the viewer loads the photos from GET /v1/sections/{id}/gallery.
         "gallery" => gallery::preview_data(state, b, lang).await?,
         "testimonials" => {
+            // Same service as the reviews page and product pages (services::reviews::public).
             let product = str_of(s, "/product_id").and_then(|p| p.parse::<Uuid>().ok());
             let featured = s
                 .get("featured_only")
@@ -947,45 +966,38 @@ async fn section_data(
                 .unwrap_or(true);
             let min = int_of(s, "/min_rating", 4).clamp(1, 5) as i16;
             let limit = int_of(s, "/limit", 6).clamp(1, 24);
-            let reviews = sqlx::query!(
-                "SELECT id, author_name, author_country, rating, title, body, experience_date, locale
-                 FROM reviews
-                 WHERE status = 'approved' AND rating >= $1 AND (NOT $2 OR is_featured)
-                   AND ($3::uuid IS NULL OR product_id = $3)
-                 ORDER BY created_at DESC LIMIT $4",
-                min,
+            let q = crate::services::reviews::public::ListQuery {
+                subject: Some(if product.is_some() { "product" } else { "camp" }.into()),
+                product_id: product,
                 featured,
+                min_rating: Some(min),
+                limit: Some(limit),
+                ..Default::default()
+            };
+            let storage = state.media.storage();
+            let page =
+                crate::services::reviews::public::list(db, &state.cache, &storage, &q, lang.locale)
+                    .await?;
+            let settings = crate::services::reviews::settings::ReviewSettings::load(db).await?;
+            let summary = crate::services::reviews::public::cached_summary(
+                db,
+                &state.cache,
+                &settings,
                 product,
-                limit
             )
-            .fetch_all(db)
             .await?;
-            let summary = sqlx::query!(
-                r#"SELECT avg(rating)::float8 AS "average?", count(*) AS "count!" FROM reviews
-                   WHERE status = 'approved' AND ($1::uuid IS NULL OR product_id = $1)"#,
-                product
-            )
-            .fetch_one(db)
-            .await?;
-            if summary.count > 0 && product.is_none() {
-                let site = public_settings(state, &["site.name"]).await?;
-                ld.push(json!({
-                    "@context": "https://schema.org",
-                    "@type": "Campground",
-                    "name": site.get("site.name").and_then(Value::as_str).unwrap_or("Mouzoun"),
-                    "aggregateRating": {
-                        "@type": "AggregateRating",
-                        "ratingValue": (summary.average.unwrap_or(0.0) * 10.0).round() / 10.0,
-                        "reviewCount": summary.count,
-                        "bestRating": 5, "worstRating": 1
-                    }
-                }));
+            if product.is_none() {
+                // The camp's node comes from the one generator (and once per page, see `render`).
+                ld.push(
+                    crate::modules::reviews::camp_node(state, &settings, lang.locale, &summary)
+                        .await?,
+                );
             }
             json!({
-                "summary": { "average": summary.average.map(|a| (a * 10.0).round() / 10.0), "count": summary.count },
-                "reviews": reviews.into_iter().map(|r| json!({
-                    "id": r.id, "author_name": r.author_name, "author_country": r.author_country, "rating": r.rating,
-                    "title": r.title, "body": r.body, "experience_date": r.experience_date, "locale": r.locale })).collect::<Vec<_>>()
+                "summary": summary,
+                "reviews": page.items,
+                "google": crate::services::reviews::public::google_line(&settings),
+                "policy_url": crate::services::reviews::public::policy_path(db, lang.locale).await?,
             })
         }
         "faq" => {

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reviews SET status = 'spam', is_featured = false, moderated_at = $2, moderated_by = $3,\n                        edit_token_hash = NULL\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "06fd72be3b55fc2c0b8703a6a2a9d089a33d1042c17d98b283bd6c6112e1ab6c"
+}

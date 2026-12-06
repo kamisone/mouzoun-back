@@ -75,6 +75,7 @@ pub async fn send_test(
             text: rendered.text,
             reply_to: mailer.settings.reply_to.clone(),
             attachments: vec![],
+            list_unsubscribe: None,
         })
         .await;
     match &result {

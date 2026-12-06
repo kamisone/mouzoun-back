@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT reason AS \"reason: SuppressionReason\" FROM review_email_suppressions WHERE email = $1::text::citext",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "reason: SuppressionReason",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2958899f6c4ea81bc4f57728af376edb0d5d26c4cd6219f580a6111b472d334c"
+}

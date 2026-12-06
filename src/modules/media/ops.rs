@@ -146,3 +146,96 @@ fn content_type_of(key: &str) -> &'static str {
         _ => "image/jpeg",
     }
 }
+
+/// What [`set_visibility`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VisibilityChange {
+    /// The file already had this visibility.
+    Unchanged,
+    Changed,
+    /// Not ready yet (or gone): try again later.
+    NotReady,
+}
+
+/// Makes a ready file public or private: copies the original and its variants to the other
+/// bucket (or rewrites them in place with the other ACL when one bucket holds both), updates the
+/// row, then deletes the old copies. Safe to run again after a failure.
+///
+/// Used for guest photos: private until a moderator approves them, private again as soon as the
+/// photo or its review is no longer approved.
+pub async fn set_visibility(
+    pool: &PgPool,
+    buckets: &Buckets,
+    id: Uuid,
+    public: bool,
+) -> anyhow::Result<VisibilityChange> {
+    let Some(a) = sqlx::query!(
+        "SELECT object_key, mime_type, variants, visibility, status FROM media_assets WHERE id = $1",
+        id
+    )
+    .fetch_optional(pool)
+    .await?
+    else {
+        return Ok(VisibilityChange::NotReady);
+    };
+    let wanted = if public { "public" } else { "private" };
+    if a.visibility == wanted {
+        return Ok(VisibilityChange::Unchanged);
+    }
+    if a.status != "ready" {
+        if public {
+            return Ok(VisibilityChange::NotReady);
+        }
+        // Not processed yet: the worker will write it with the row's visibility.
+        sqlx::query!(
+            "UPDATE media_assets SET visibility = 'private', bucket = $2 WHERE id = $1",
+            id,
+            buckets.private.bucket_name()
+        )
+        .execute(pool)
+        .await?;
+        return Ok(VisibilityChange::Changed);
+    }
+    let object_key = a.object_key;
+    let (from, to) = if public {
+        (&buckets.private, &buckets.public)
+    } else {
+        (&buckets.public, &buckets.private)
+    };
+    let (acl, cache_control) = if public {
+        (ObjectAcl::PublicRead, policy::PUBLIC_CACHE_CONTROL)
+    } else {
+        (ObjectAcl::Private, policy::PRIVATE_CACHE_CONTROL)
+    };
+    let mut keys = vec![(object_key, a.mime_type.clone())];
+    keys.extend(
+        super::variants::Variants::from_json(&a.variants)
+            .keys()
+            .into_iter()
+            .map(|k| (k.to_string(), content_type_of(k).to_string())),
+    );
+    for (key, content_type) in &keys {
+        if let Some(bytes) = from.get(key).await? {
+            to.put(
+                key,
+                bytes,
+                &PutOptions::new(content_type, acl, cache_control),
+            )
+            .await?;
+        }
+    }
+    sqlx::query!(
+        "UPDATE media_assets SET visibility = $2, bucket = $3 WHERE id = $1",
+        id,
+        wanted,
+        to.bucket_name()
+    )
+    .execute(pool)
+    .await?;
+    if buckets.separate_private() {
+        for (key, _) in &keys {
+            from.delete(key).await?;
+        }
+    }
+    Ok(VisibilityChange::Changed)
+}

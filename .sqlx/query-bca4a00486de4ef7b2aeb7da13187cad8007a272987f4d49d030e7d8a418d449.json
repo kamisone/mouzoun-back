@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH u AS (SELECT DISTINCT entity_type, entity_id, field, locale\n                      FROM media_usages WHERE media_id = $1),\n                d AS (SELECT code FROM locales WHERE is_default)\n           SELECT u.entity_type AS \"entity_type!\", u.entity_id AS \"entity_id!\", u.field AS \"field!\",\n                  u.locale, x.name, x.status, x.kind, x.page_id\n           FROM u\n           LEFT JOIN LATERAL (\n               SELECT t.name, p.status, p.kind, NULL::uuid AS page_id\n               FROM products p LEFT JOIN product_translations t ON t.product_id = p.id AND t.locale = (SELECT code FROM d)\n               WHERE u.entity_type = 'product' AND p.id::text = u.entity_id\n               UNION ALL\n               SELECT t.name, CASE WHEN c.is_active THEN 'active' ELSE 'inactive' END, c.scope, NULL\n               FROM categories c LEFT JOIN category_translations t ON t.category_id = c.id AND t.locale = (SELECT code FROM d)\n               WHERE u.entity_type = 'category' AND c.id::text = u.entity_id\n               UNION ALL\n               SELECT t.name, CASE WHEN pl.is_published THEN 'published' ELSE 'draft' END, pl.kind, NULL\n               FROM places pl LEFT JOIN place_translations t ON t.place_id = pl.id AND t.locale = (SELECT code FROM d)\n               WHERE u.entity_type = 'place' AND pl.id::text = u.entity_id\n               UNION ALL\n               SELECT t.name, CASE WHEN f.is_published THEN 'published' ELSE 'draft' END, NULL, NULL\n               FROM farm_crops f LEFT JOIN farm_crop_translations t ON t.farm_crop_id = f.id AND t.locale = (SELECT code FROM d)\n               WHERE u.entity_type = 'farm_crop' AND f.id::text = u.entity_id\n               UNION ALL\n               SELECT t.title, pg.status, pg.page_type, pg.id\n               FROM pages pg LEFT JOIN page_translations t ON t.page_id = pg.id AND t.locale = (SELECT code FROM d)\n               WHERE u.entity_type = 'page' AND pg.id::text = u.entity_id\n               UNION ALL\n               SELECT COALESCE(pt.title, pr.name, b.name, b.block_type), COALESCE(pg.status, p.status), b.block_type, b.page_id\n               FROM content_blocks b\n               LEFT JOIN pages pg ON pg.id = b.page_id\n               LEFT JOIN page_translations pt ON pt.page_id = b.page_id AND pt.locale = (SELECT code FROM d)\n               LEFT JOIN products p ON p.id = b.product_id\n               LEFT JOIN product_translations pr ON pr.product_id = b.product_id AND pr.locale = (SELECT code FROM d)\n               WHERE u.entity_type = 'page_section' AND b.id::text = u.entity_id\n               UNION ALL\n               SELECT COALESCE(s.description, s.key::text), NULL, s.group_name, NULL\n               FROM settings s WHERE u.entity_type = 'setting' AND s.key::text = u.entity_id\n               UNION ALL\n               SELECT t.message, CASE WHEN bn.is_active THEN 'active' ELSE 'inactive' END, bn.placement, NULL\n               FROM banners bn LEFT JOIN banner_translations t ON t.banner_id = bn.id AND t.locale = (SELECT code FROM d)\n               WHERE u.entity_type = 'banner' AND bn.id::text = u.entity_id\n               UNION ALL\n               SELECT st.name, NULL, NULL, NULL FROM section_types st\n               WHERE u.entity_type = 'section_type' AND st.code = u.entity_id\n               UNION ALL\n               SELECT t.name, NULL, NULL, NULL\n               FROM variation_attributes a LEFT JOIN variation_attribute_translations t ON t.attribute_id = a.id AND t.locale = (SELECT code FROM d)\n               WHERE u.entity_type = 'variation_attribute' AND a.id::text = u.entity_id\n               UNION ALL\n               SELECT i.number, NULL, NULL, NULL FROM invoices i\n               WHERE u.entity_type = 'invoice' AND i.id::text = u.entity_id\n               UNION ALL\n               SELECT us.full_name, NULL, NULL, NULL FROM users us\n               WHERE u.entity_type = 'user' AND us.id::text = u.entity_id\n               UNION ALL\n               SELECT rv.display_name, rv.status, NULL, NULL FROM reviews rv\n               WHERE u.entity_type = 'review' AND rv.id::text = u.entity_id\n               LIMIT 1\n           ) x ON true\n           ORDER BY 1, 5, 3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entity_type!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "entity_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "field!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "page_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "bca4a00486de4ef7b2aeb7da13187cad8007a272987f4d49d030e7d8a418d449"
+}

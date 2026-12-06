@@ -7,6 +7,13 @@
 //! cargo run --bin mouzoun-cli -- legal-pages remove-notes [--as <staff email>]
 //!     removes the reviewer note paragraphs of the earlier templates from the legal pages and
 //!     republishes them (author: system). Idempotent.
+//! cargo run --bin mouzoun-cli -- reviews policy-page [--force] [--as <staff email>]
+//!     creates and publishes the reviews policy page ("Comment nous recueillons les avis") in
+//!     every active language from legal/pages/reviews.*.html and points reviews.policy_page_id
+//!     at it (left alone when already set up, unless --force).
+//! cargo run --bin mouzoun-cli -- reviews run-requests [--at <RFC 3339 time>]
+//!     runs the review request job once (plan, send, remind, expire), as the API does every 15
+//!     minutes. `--at` runs it as if at that time (full-stack tests); refused in production.
 //! cargo run --bin mouzoun-cli -- shipping seed-placeholders
 //!     placeholder rates for mainland France (never offered until an admin confirms them).
 //! cargo run --bin mouzoun-cli -- media regenerate [--below-spec N] [--id <uuid>] [--dry-run]
@@ -34,6 +41,8 @@ fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 
 const USAGE: &str = "usage: mouzoun-cli legal-pages install [--force] [--as <staff email>]
        mouzoun-cli legal-pages remove-notes [--as <staff email>]
+       mouzoun-cli reviews policy-page [--force] [--as <staff email>]
+       mouzoun-cli reviews run-requests [--at <RFC 3339 time>]
        mouzoun-cli shipping seed-placeholders
        mouzoun-cli media regenerate [--below-spec N] [--id <uuid>] [--dry-run]
        mouzoun-cli media move-private [--dry-run]";
@@ -82,6 +91,45 @@ async fn main() -> anyhow::Result<()> {
                 };
                 println!("{slug}: {label}");
             }
+            Ok(())
+        }
+        ("reviews", "policy-page") => {
+            let reg = SectionRegistry::load();
+            reg.sync(&pool).await?;
+            let staff = launch::staff_for(&pool, option(&args, "--as")).await?;
+            let (id, outcome) = mouzoun_api::services::reviews::policy::install(
+                &pool,
+                &reg,
+                &staff,
+                flag(&args, "--force"),
+            )
+            .await?;
+            let label = match outcome {
+                mouzoun_api::services::reviews::policy::Installed::Created => {
+                    "created and published"
+                }
+                mouzoun_api::services::reviews::policy::Installed::Replaced => {
+                    "replaced by the template and republished"
+                }
+                mouzoun_api::services::reviews::policy::Installed::AlreadyInstalled => {
+                    "already installed (use --force to replace)"
+                }
+            };
+            println!("reviews policy page {id}: {label}");
+            Ok(())
+        }
+        ("reviews", "run-requests") => {
+            let at = match option(&args, "--at") {
+                None => chrono::Utc::now(),
+                Some(_) if std::env::var("APP_ENV").as_deref() == Ok("production") => {
+                    bail!("--at is refused with APP_ENV=production")
+                }
+                Some(v) => chrono::DateTime::parse_from_rfc3339(v)
+                    .context("--at must be an RFC 3339 time")?
+                    .with_timezone(&chrono::Utc),
+            };
+            let report = mouzoun_api::services::reviews::requests::run_once(&pool, at).await?;
+            println!("{report:?}");
             Ok(())
         }
         ("shipping", "seed-placeholders") => {

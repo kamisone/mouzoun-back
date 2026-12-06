@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO reviews (subject_type, request_id, booking_id, order_id, customer_id, author_name, display_name,\n                              author_country, locale, rating, sub_ratings, title, body, experience_date,\n                              traveller_type, source, status, consent_publish_at, ip_hash, edit_until, created_at)\n         VALUES ('camp', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'website', 'pending', $15, $16, $17, $15)\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bpchar",
+        "Text",
+        "Int2",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Date",
+        "Text",
+        "Timestamptz",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5ddd92e2e4128d891e4e956616efb7056d06f0c186eb219714d23e1523913f99"
+}

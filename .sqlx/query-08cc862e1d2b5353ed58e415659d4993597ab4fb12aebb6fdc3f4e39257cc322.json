@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM review_requests\n               WHERE (email = $1::text::citext OR customer_id = $2)\n                 AND (sent_at > $3 OR status = 'scheduled')\n           ) AS \"recent!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "recent!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "08cc862e1d2b5353ed58e415659d4993597ab4fb12aebb6fdc3f4e39257cc322"
+}

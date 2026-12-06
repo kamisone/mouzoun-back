@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.locale, r.status, r.rejection_reason, r.rejection_note, r.reply_body, r.display_name,\n                  COALESCE(rr.email::text, c.email::text) AS \"email?\", c.first_name AS \"first_name?\"\n           FROM reviews r\n           LEFT JOIN review_requests rr ON rr.id = r.request_id\n           LEFT JOIN customers c ON c.id = r.customer_id\n           WHERE r.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "rejection_reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "rejection_note",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "reply_body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "email?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "first_name?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "60fdc08ef39e6a20301bae40b1d0efb1c2f2c69141c6dc4e04dd3ecb393f23ac"
+}

@@ -347,6 +347,13 @@ pub async fn merge(
     .execute(&mut *tx)
     .await?;
     sqlx::query!(
+        "UPDATE review_requests SET customer_id = $2 WHERE customer_id = $1",
+        id,
+        body.into
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
         "UPDATE customers SET deleted_at = now(), user_id = NULL, internal_notes = COALESCE(internal_notes || E'\\n', '') || 'Merged into ' || $2::uuid
          WHERE id = $1",
         id,

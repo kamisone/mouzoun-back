@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reviews SET reply_body = NULL, reply_locale = NULL, replied_at = NULL, replied_by = NULL,\n                reply_updated_at = NULL\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "110b7a81cd499508a1b311beb1e1f9c5a7bc4e5dc35ee717084b39ed3357da12"
+}

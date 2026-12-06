@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_requests\n         SET status = 'reminded', reminder_token_hash = $2, reminded_at = $3, expires_at = GREATEST(expires_at, $4),\n             sent_at = COALESCE(sent_at, $3), cancel_reason = NULL\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5815f3a48b25b59bf299c8a7d1a14235225e35885b079388de859b3e2fa532e4"
+}

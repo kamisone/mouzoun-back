@@ -53,6 +53,7 @@ pub fn router(state: AppState) -> Router {
         .merge(modules::translations::admin_routes())
         .merge(modules::i18n::admin_routes())
         .merge(modules::emails::admin_routes())
+        .merge(modules::reviews::admin_routes())
         .merge(auth::mfa::admin_routes())
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -65,6 +66,7 @@ pub fn router(state: AppState) -> Router {
         .merge(modules::booking::public_routes())
         .merge(modules::pages::public_routes())
         .merge(modules::seo::public_routes())
+        .merge(modules::reviews::public_routes())
         .merge(modules::i18n::public_routes())
         .merge(modules::shop::public_routes(&state))
         .nest("/account", modules::account::routes())
@@ -86,7 +88,7 @@ pub fn router(state: AppState) -> Router {
         .layer(
             ServiceBuilder::new()
                 .layer(SetRequestIdLayer::new(REQUEST_ID, MakeRequestUuid))
-                .layer(TraceLayer::new_for_http())
+                .layer(TraceLayer::new_for_http().make_span_with(request_span))
                 .layer(PropagateRequestIdLayer::new(REQUEST_ID))
                 .layer(TimeoutLayer::with_status_code(
                     StatusCode::REQUEST_TIMEOUT,
@@ -100,6 +102,33 @@ pub fn router(state: AppState) -> Router {
                 )),
         )
         .with_state(state)
+}
+
+/// The request span, without the query string and with secret-looking path segments masked: the
+/// review form and unsubscribe links carry their token in the path, and tokens are never logged.
+fn request_span(req: &axum::http::Request<axum::body::Body>) -> tracing::Span {
+    tracing::debug_span!(
+        "request",
+        method = %req.method(),
+        path = %redact_path(req.uri().path()),
+        version = ?req.version(),
+    )
+}
+
+/// `/v1/public/reviews/request/Ayv2…qM` → `/v1/public/reviews/request/{token}`: a segment of 32+
+/// URL-safe characters that is not a UUID.
+pub fn redact_path(path: &str) -> String {
+    path.split('/')
+        .map(|seg| {
+            let secret = seg.len() >= 32
+                && seg
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                && uuid::Uuid::parse_str(seg).is_err();
+            if secret { "{token}" } else { seg }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 fn cors(state: &AppState) -> CorsLayer {
@@ -133,4 +162,20 @@ fn cors(state: &AppState) -> CorsLayer {
         .allow_credentials(true)
         .expose_headers([REQUEST_ID, header::ETAG])
         .max_age(Duration::from_secs(3600))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn tokens_are_masked_in_logged_paths() {
+        assert_eq!(
+            super::redact_path(
+                "/v1/public/reviews/request/Ayv2PJ9CK8QcJzBxB1KkZ_un3jgLVi2-iycpB4p7DqM"
+            ),
+            "/v1/public/reviews/request/{token}"
+        );
+        let id = "/v1/admin/reviews/0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+        assert_eq!(super::redact_path(id), id);
+        assert_eq!(super::redact_path("/v1/shop/products"), "/v1/shop/products");
+    }
 }

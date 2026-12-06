@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_requests SET status = $2, cancel_reason = $3\n         WHERE email = $1::text::citext AND status IN ('scheduled', 'sent', 'reminded', 'opened')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b8d1b4fba3b66e471350d8326d85ba8daa98c1b066bbd4de7ae3812cfc0b95a"
+}

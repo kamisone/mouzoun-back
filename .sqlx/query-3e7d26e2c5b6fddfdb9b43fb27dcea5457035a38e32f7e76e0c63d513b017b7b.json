@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ip_hash FROM reviews WHERE request_id = $1 AND subject_type = 'camp'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ip_hash",
+        "type_info": "Bytea"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "3e7d26e2c5b6fddfdb9b43fb27dcea5457035a38e32f7e76e0c63d513b017b7b"
+}

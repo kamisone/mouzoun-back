@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id FROM pages p JOIN page_translations t ON t.page_id = p.id\n                 WHERE p.deleted_at IS NULL AND t.locale = 'fr' AND t.slug = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "418ae5348e2f33e9577a28e13ef08186a02b0b210143fd9d8ac031d4f9f80ed7"
+}

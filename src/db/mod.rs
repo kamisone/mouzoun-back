@@ -10,6 +10,7 @@ pub mod inventory;
 pub mod media;
 pub mod operations;
 pub mod pricing;
+pub mod reviews;
 pub mod shop;
 pub mod taxonomy;
 pub mod types;

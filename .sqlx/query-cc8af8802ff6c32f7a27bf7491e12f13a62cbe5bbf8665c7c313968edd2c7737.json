@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_requests\n         SET opened_at = COALESCE(opened_at, $2),\n             status = CASE WHEN status IN ('sent', 'reminded') THEN 'opened' ELSE status END\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cc8af8802ff6c32f7a27bf7491e12f13a62cbe5bbf8665c7c313968edd2c7737"
+}

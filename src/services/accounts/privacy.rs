@@ -467,6 +467,16 @@ pub async fn anonymize(
     let customers = sqlx::query_scalar!("SELECT id FROM customers WHERE user_id = $1", user_id)
         .fetch_all(&mut *conn)
         .await?;
+    // Reviews: anonymised (text and rating stay), addresses suppressed, photos withdrawn. Before
+    // the customer rows lose their email.
+    let mut emails: Vec<String> = sqlx::query_scalar!(
+        r#"SELECT email::text AS "email!" FROM customers WHERE id = ANY($1) AND email IS NOT NULL"#,
+        &customers
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    emails.push(u.email.clone());
+    crate::services::reviews::privacy::anonymize_customers(conn, &customers, &emails).await?;
     sqlx::query!(
         "UPDATE customers SET first_name = 'Deleted', last_name = NULL, email = NULL, phone = NULL, internal_notes = NULL,
                 marketing_consent = false, marketing_consent_at = NULL, stripe_customer_id = NULL,
@@ -498,12 +508,6 @@ pub async fn anonymize(
         "DELETE FROM stock_notifications WHERE customer_id = ANY($1) OR email = $2::text::citext",
         &customers,
         u.email
-    )
-    .execute(&mut *conn)
-    .await?;
-    sqlx::query!(
-        "UPDATE reviews SET author_name = 'Former guest' WHERE customer_id = ANY($1)",
-        &customers
     )
     .execute(&mut *conn)
     .await?;

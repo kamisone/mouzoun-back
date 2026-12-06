@@ -10,7 +10,7 @@ use super::views::{
 };
 
 /// Every template the application sends.
-pub const TEMPLATE_CODES: [&str; 54] = [
+pub const TEMPLATE_CODES: [&str; 59] = [
     "booking_received",
     "booking_confirmation",
     "booking_cancelled",
@@ -18,6 +18,11 @@ pub const TEMPLATE_CODES: [&str; 54] = [
     "payment_receipt",
     "pre_arrival",
     "review_request",
+    "review_reminder",
+    "review_published",
+    "review_rejected",
+    "review_reply",
+    "review_new_staff",
     "inquiry_auto_reply",
     "newsletter_confirm",
     "password_reset",
@@ -216,13 +221,15 @@ pub fn for_template(code: &str, locale: &str, site_url: &str) -> Option<Value> {
     if let Some(shop) = shop_sample(code, locale, site_url) {
         return Some(shop);
     }
+    if let Some(review) = crate::services::reviews::views::sample(code, locale, site_url) {
+        return Some(review);
+    }
     match code {
         "booking_received" | "staff_new_booking" => booking_vars(&mut vars, "awaiting_payment"),
         "booking_confirmation" | "booking_modified" | "pre_arrival" => {
             booking_vars(&mut vars, "confirmed")
         }
         "booking_cancelled" | "staff_booking_cancelled" => booking_vars(&mut vars, "cancelled"),
-        "review_request" => booking_vars(&mut vars, "completed"),
         "booking_declined" => booking_vars(&mut vars, "cancelled"),
         "booking_payment_link" => booking_vars(&mut vars, "awaiting_payment"),
         "balance_reminder" | "balance_failed" | "staff_balance_failed" | "precheckin_reminder" => {

@@ -21,10 +21,6 @@ pub fn magic_url(base: &str, locale: &str, reference: &str, token: &str) -> Stri
     format!("{base}/{locale}/booking/{reference}?m={}", encode(token))
 }
 
-pub fn review_url(base: &str, locale: &str, reference: &str, token: &str) -> String {
-    format!("{base}/{locale}/review/{reference}?t={token}")
-}
-
 pub fn admin_url(base: &str, path: &str) -> String {
     format!("{base}/admin/{path}")
 }

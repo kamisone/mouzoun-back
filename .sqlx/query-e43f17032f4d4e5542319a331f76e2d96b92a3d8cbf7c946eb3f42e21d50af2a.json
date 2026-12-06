@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reviews SET ip_hash = NULL WHERE ip_hash IS NOT NULL AND created_at < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e43f17032f4d4e5542319a331f76e2d96b92a3d8cbf7c946eb3f42e21d50af2a"
+}

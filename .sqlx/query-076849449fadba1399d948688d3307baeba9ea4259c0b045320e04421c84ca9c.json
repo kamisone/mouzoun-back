@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reviews SET status = 'approved', published_at = COALESCE(published_at, $2),\n                        rejection_reason = NULL, rejection_note = NULL, moderated_at = $2, moderated_by = $3,\n                        edit_token_hash = NULL\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "076849449fadba1399d948688d3307baeba9ea4259c0b045320e04421c84ca9c"
+}

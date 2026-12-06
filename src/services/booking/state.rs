@@ -86,6 +86,10 @@ pub async fn transition(
     .execute(&mut *conn)
     .await?;
     record_status(conn, booking_id, Some(from), to, actor.user_id, note).await?;
+    if matches!(to, BookingStatus::Cancelled | BookingStatus::NoShow) {
+        crate::services::reviews::requests::cancel_for_booking(conn, booking_id, to.as_str())
+            .await?;
+    }
     audit::record(
         conn,
         actor,

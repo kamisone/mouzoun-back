@@ -1,0 +1,151 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.subject_type, r.product_id, COALESCE(NULLIF(t.name, ''), d.name) AS product_name,\n                  r.display_name, r.author_country, r.traveller_type, r.rating, r.sub_ratings, r.title, r.body,\n                  r.locale, r.verified AS \"verified!\", r.source, r.experience_date, r.published_at,\n                  r.reply_body, COALESCE(r.reply_updated_at, r.replied_at) AS reply_date, r.reply_locale,\n                  r.incentive_disclosure, count(*) OVER () AS \"total!\"\n           FROM reviews r\n           LEFT JOIN product_translations t ON t.product_id = r.product_id AND t.locale = $1\n           LEFT JOIN product_translations d ON d.product_id = r.product_id\n                AND d.locale = (SELECT code FROM locales WHERE is_default)\n           WHERE r.status = 'approved'\n             AND ($2::text IS NULL OR r.subject_type = $2)\n             AND ($3::uuid IS NULL OR r.product_id = $3)\n             AND ($4::int2 IS NULL OR r.rating = $4)\n             AND ($5::text IS NULL OR r.locale = $5)\n             AND (NOT $6 OR (r.is_featured AND r.body IS NOT NULL))\n             AND ($7::int2 IS NULL OR r.rating >= $7)\n           ORDER BY\n             (CASE WHEN $8 = 'photos' THEN EXISTS (SELECT 1 FROM review_media m WHERE m.review_id = r.id AND m.status = 'approved') ELSE false END) DESC,\n             (CASE WHEN $8 = 'highest' THEN r.rating ELSE 0 END) DESC,\n             (CASE WHEN $8 = 'lowest' THEN r.rating ELSE 0 END) ASC,\n             (CASE WHEN $5::text IS NULL THEN r.locale = $1 ELSE false END) DESC,\n             r.published_at DESC, r.id DESC\n           LIMIT $9 OFFSET $10",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "subject_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "product_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "author_country",
+        "type_info": "Bpchar"
+      },
+      {
+        "ordinal": 6,
+        "name": "traveller_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "rating",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 8,
+        "name": "sub_ratings",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 9,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "verified!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 13,
+        "name": "source",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "experience_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 15,
+        "name": "published_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 16,
+        "name": "reply_body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "reply_date",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 18,
+        "name": "reply_locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 19,
+        "name": "incentive_disclosure",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 20,
+        "name": "total!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Int2",
+        "Text",
+        "Bool",
+        "Int2",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "f8bb91394d0907436af6a469d6e934a173c3e6c8b18610c7732a16d572982eb3"
+}

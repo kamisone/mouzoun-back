@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_requests SET email = ('erased-' || id || '@deleted.invalid')::citext,\n                reminder_token_hash = NULL\n         WHERE customer_id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "19fb2521ce59d91751ea6e9ddda78cb44fd5ee65f68d6471605272f32ef4ed8f"
+}

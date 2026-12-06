@@ -140,3 +140,81 @@ async fn the_review_columns_go_and_the_pages_stay(db: PgPool) {
     ALL.undo(&db, 34).await.unwrap();
     assert_eq!(review_columns().await, 3);
 }
+
+/// 0046 on a database with reviews: camp/product subject and public name backfilled, approved
+/// reviews get their publication date, rejected ones a reason; down and up again keep them.
+#[sqlx::test(migrations = false)]
+async fn existing_reviews_survive_0046_up_down_up(db: PgPool) {
+    up_to(45).run(&db).await.unwrap();
+    let product: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO products (kind, status) VALUES ('activity', 'published') RETURNING id",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    for (name, product, status, featured) in [
+        ("Camille Durand", None, "approved", true),
+        ("Yassine  Ait Benhaddou", Some(product), "rejected", false),
+        ("Lina", None, "pending", true),
+    ] {
+        sqlx::query(
+            "INSERT INTO reviews (product_id, author_name, locale, rating, body, status, is_featured)
+             VALUES ($1, $2, 'fr', 4, 'Très bien', $3, $4)",
+        )
+        .bind(product)
+        .bind(name)
+        .bind(status)
+        .bind(featured)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+    ALL.run(&db).await.unwrap();
+    type Row = (String, String, String, bool, bool, Option<String>, bool);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT author_name, subject_type, display_name, published_at IS NOT NULL, is_featured, rejection_reason, verified
+         FROM reviews ORDER BY author_name",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (
+                "Camille Durand".into(),
+                "camp".into(),
+                "Camille D.".into(),
+                true,
+                true,
+                None,
+                false
+            ),
+            (
+                "Lina".into(),
+                "camp".into(),
+                "Lina".into(),
+                false,
+                false,
+                None,
+                false
+            ),
+            (
+                "Yassine  Ait Benhaddou".into(),
+                "product".into(),
+                "Yassine B.".into(),
+                false,
+                false,
+                Some("other".into()),
+                false
+            ),
+        ]
+    );
+    ALL.undo(&db, 45).await.unwrap();
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM reviews")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(kept, 3);
+    ALL.run(&db).await.unwrap();
+}

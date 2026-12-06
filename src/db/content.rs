@@ -1,21 +1,13 @@
-//! 0009_content: reviews, pages and their blocks, navigation, FAQs, banners, redirects.
+//! 0009_content: pages and their blocks, navigation, FAQs, banners, redirects.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::types::{Locale, TsRange, WithTranslations};
 use crate::text_enum;
 
-text_enum!(ReviewSource {
-    Website = "website",
-    Google = "google",
-    Tripadvisor = "tripadvisor",
-    BookingCom = "booking_com",
-    Airbnb = "airbnb",
-    Manual = "manual",
-});
-text_enum!(ReviewStatus { Pending = "pending", Approved = "approved", Rejected = "rejected", Spam = "spam" });
+// Reviews: see `super::reviews`.
 text_enum!(PageType { Home = "home", Page = "page", Post = "post", Legal = "legal", Landing = "landing" });
 text_enum!(PageStatus { Draft = "draft", Scheduled = "scheduled", Published = "published", Archived = "archived" });
 text_enum!(NavLinkType {
@@ -33,30 +25,6 @@ text_enum!(BannerPlacement {
     HomeHero = "home_hero",
     BookingFunnel = "booking_funnel",
 });
-
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
-pub struct Review {
-    pub id: Uuid,
-    pub product_id: Option<Uuid>,
-    pub booking_id: Option<Uuid>,
-    pub customer_id: Option<Uuid>,
-    pub author_name: String,
-    pub author_country: Option<String>,
-    pub locale: Locale,
-    pub rating: i16,
-    pub sub_ratings: serde_json::Value,
-    pub title: Option<String>,
-    pub body: Option<String>,
-    pub experience_date: Option<NaiveDate>,
-    pub source: ReviewSource,
-    pub status: ReviewStatus,
-    pub is_featured: bool,
-    pub reply_body: Option<String>,
-    pub replied_at: Option<DateTime<Utc>>,
-    pub replied_by: Option<Uuid>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct PageRecord {

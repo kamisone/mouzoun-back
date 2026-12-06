@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.id, o.customer_id, c.user_id, o.email::text AS \"email!\", o.locale, o.completed_at AS \"completed_at!\",\n                      ARRAY(SELECT DISTINCT oi.product_id FROM order_items oi\n                            WHERE oi.order_id = o.id AND oi.product_id IS NOT NULL) AS \"product_ids!\"\n               FROM orders o\n               JOIN customers c ON c.id = o.customer_id\n               WHERE o.status = 'completed' AND o.fulfillment_status = 'fulfilled'\n                 AND o.completed_at IS NOT NULL AND o.completed_at >= $1\n                 AND c.anonymized_at IS NULL AND c.deleted_at IS NULL\n                 AND o.email NOT LIKE '%@deleted.invalid'\n                 AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.order_id = o.id)\n               ORDER BY o.completed_at LIMIT 200",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "customer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "email!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "completed_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "product_ids!",
+        "type_info": "UuidArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "7a7eb8ddd157553321c521e651ca8009f351c7f83f4c6065001ba2066b83b01b"
+}

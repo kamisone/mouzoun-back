@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO review_email_suppressions (email, reason) VALUES ($1::text::citext, $2)\n         ON CONFLICT (email) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a4e83debb72783e6be67f18f74b55afe40c6df82e39447c35a4bd1dabdcf9596"
+}

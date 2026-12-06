@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.status FROM settings s JOIN pages p ON p.id::text = s.value #>> '{}'\n           WHERE s.key = 'reviews.policy_page_id' AND p.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e024b7f7a85477f1038631f32e2cc1d6110fe088bbc92a96ccf2070fb08c4e5c"
+}

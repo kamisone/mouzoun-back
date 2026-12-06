@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE settings SET value = to_jsonb($1::text), updated_at = now() WHERE key = 'reviews.policy_page_id'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "42158c7f87fa95dd67bc20b9b4943bf03749a4ef93f68af38f747260d4ed5b78"
+}

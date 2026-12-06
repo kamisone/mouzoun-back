@@ -18,6 +18,7 @@
 mod categories;
 mod languages;
 mod pages;
+mod reviews;
 mod seo;
 mod shop;
 
@@ -103,10 +104,45 @@ async fn main() -> anyhow::Result<()> {
         print_languages(&token);
         return Ok(());
     }
+    if args.as_slice() == ["reviews"] {
+        // Adds the demo reviews (and the reviews policy page) to a database seeded before them.
+        let present: bool = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM customers WHERE email = 'exemple.1@example.com') AS "x!""#
+        )
+        .fetch_one(&pool)
+        .await?;
+        if present {
+            bail!("demo reviews already present");
+        }
+        println!("{}", reviews::seed(&pool, &email).await?);
+        return Ok(());
+    }
+    if let [command, reference] = args.as_slice()
+        && command == "complete"
+    {
+        // Development and full-stack tests: the stay is over (as after the staff check-out).
+        if std::env::var("APP_ENV").as_deref() == Ok("production") {
+            bail!("refused with APP_ENV=production");
+        }
+        let done = sqlx::query!(
+            "UPDATE bookings SET status = 'completed', checked_in_at = COALESCE(checked_in_at, now()),
+                    checked_out_at = now()
+             WHERE reference = $1 AND status IN ('pending', 'awaiting_payment', 'confirmed', 'checked_in')",
+            reference
+        )
+        .execute(&pool)
+        .await?
+        .rows_affected();
+        if done == 0 {
+            bail!("no open booking {reference}");
+        }
+        println!("{reference} completed");
+        return Ok(());
+    }
     if let [command, reference] = args.as_slice() {
         if command != "confirm" {
             bail!(
-                "usage: seed_dev [shop | categories | languages | confirm <booking reference> | staff <email> <password> <role>]"
+                "usage: seed_dev [shop | categories | languages | reviews | confirm <booking reference> | complete <booking reference> | staff <email> <password> <role>]"
             );
         }
         let id = sqlx::query_scalar!("SELECT id FROM bookings WHERE reference = $1", reference)
@@ -164,6 +200,7 @@ async fn main() -> anyhow::Result<()> {
     );
     let token = languages::seed(&pool, &email).await?;
     print_languages(&token);
+    println!("{}", reviews::seed(&pool, &email).await?);
     let reference = demo_booking(&pool, today).await?;
     println!(
         "demo booking {reference} (pending): confirm it with `cargo run --bin seed_dev -- confirm {reference}`"

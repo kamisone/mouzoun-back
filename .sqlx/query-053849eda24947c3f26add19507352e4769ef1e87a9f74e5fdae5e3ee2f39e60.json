@@ -1,0 +1,133 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rq.id, rq.status, rq.email::text AS \"email!\", rq.locale, rq.booking_id, b.reference AS \"reference?\",\n                  rq.order_id, o.number AS \"order_number?\",\n                  NULLIF(btrim(concat_ws(' ', c.first_name, c.last_name)), '') AS \"customer?\",\n                  rq.scheduled_for, rq.sent_at, rq.reminded_at, rq.opened_at, rq.completed_at, rq.expires_at,\n                  rq.cancel_reason, rq.created_at,\n                  EXISTS (SELECT 1 FROM review_email_suppressions s WHERE s.email = rq.email) AS \"suppressed!\",\n                  count(*) OVER () AS \"total!\"\n           FROM review_requests rq\n           LEFT JOIN bookings b ON b.id = rq.booking_id\n           LEFT JOIN orders o ON o.id = rq.order_id\n           LEFT JOIN customers c ON c.id = rq.customer_id\n           WHERE ($1::text IS NULL OR rq.status = $1)\n             AND ($2::text IS NULL OR rq.email::text ILIKE $2 OR b.reference ILIKE $2 OR o.number ILIKE $2\n                  OR concat_ws(' ', c.first_name, c.last_name) ILIKE $2)\n           ORDER BY rq.created_at DESC LIMIT $3 OFFSET $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "email!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "booking_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "reference?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "order_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "order_number?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "customer?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "scheduled_for",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "sent_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 11,
+        "name": "reminded_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "opened_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "completed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "cancel_reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 16,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 17,
+        "name": "suppressed!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 18,
+        "name": "total!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      true,
+      false,
+      true,
+      false,
+      null,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "053849eda24947c3f26add19507352e4769ef1e87a9f74e5fdae5e3ee2f39e60"
+}

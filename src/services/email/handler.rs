@@ -8,7 +8,7 @@
 //! | booking.cancelled                   | booking_cancelled    | staff_booking_cancelled  |
 //! | booking.expired                     | booking_cancelled    |                          |
 //! | booking.pre_arrival_due (scheduled) | pre_arrival          |                          |
-//! | booking.review_due (scheduled)      | review_request       |                          |
+//! | booking.review_due (before 0046)    | nothing (see services::reviews) |               |
 //! | payment.succeeded                   | payment_receipt      |                          |
 //! | inquiry.created                     | inquiry_auto_reply   | staff_new_inquiry        |
 //! | newsletter.subscribed               | newsletter_confirm   |                          |
@@ -238,10 +238,9 @@ impl EmailHandler {
                     .into_iter()
                     .collect())
             }
-            types::BOOKING_REVIEW_DUE => {
-                self.guest_only(event, "review_request", &["completed"])
-                    .await
-            }
+            // Planned before 0046; requests are now sent by `services::reviews` (one per
+            // booking, with its own token): an old event still queued sends nothing.
+            types::BOOKING_REVIEW_DUE => Ok(vec![]),
             types::PAYMENT_SUCCEEDED => {
                 let p: PaymentPayload = payload(event)?;
                 let payment = sqlx::query!(

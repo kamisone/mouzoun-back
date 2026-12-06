@@ -80,3 +80,60 @@ pub async fn switch(
     state.cache.delete(["settings:booking"]).await;
     Ok(Json(go_live::run(&state.db, &state.config, now).await?))
 }
+
+#[derive(Debug, Deserialize)]
+pub struct ReviewCheckBody {
+    /// `templates` (review email templates) or `policy` (reviews policy page).
+    pub item: String,
+    pub checked: bool,
+}
+
+/// The owner confirms (or withdraws the confirmation) that the review email templates or the
+/// reviews policy page were read in every language. Review requests can be turned on only after
+/// both (Paramètres › Avis).
+pub async fn review_check(
+    State(state): State<AppState>,
+    staff: Staff,
+    Json(body): Json<ReviewCheckBody>,
+) -> AppResult<Json<Checklist>> {
+    staff.require("settings.write")?;
+    if !matches!(body.item.as_str(), "templates" | "policy") {
+        return Err(AppError::BadRequest("item: templates | policy".into()));
+    }
+    let now = Utc::now();
+    let mut tx = state.db.begin().await?;
+    let value = if body.checked {
+        json!({ "by": staff.id, "at": now })
+    } else {
+        serde_json::Value::Null
+    };
+    sqlx::query!(
+        "UPDATE settings SET value = CASE WHEN $2::jsonb = 'null'::jsonb THEN value - $1 ELSE jsonb_set(value, ARRAY[$1], $2) END,
+                updated_by = $3, updated_at = now()
+         WHERE key = 'reviews.launch_checks'",
+        body.item,
+        value,
+        staff.id
+    )
+    .execute(&mut *tx)
+    .await?;
+    audit::record(
+        &mut tx,
+        &staff.actor(),
+        "setting.updated",
+        "setting",
+        "reviews.launch_checks",
+        json!({ "item": body.item, "checked": body.checked }),
+    )
+    .await?;
+    // Withdrawing a confirmation turns requests off again: they need both.
+    if !body.checked {
+        sqlx::query!(
+            "UPDATE settings SET value = 'false'::jsonb WHERE key = 'reviews.request.enabled'"
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Json(go_live::run(&state.db, &state.config, now).await?))
+}

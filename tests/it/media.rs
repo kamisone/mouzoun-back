@@ -113,7 +113,7 @@ async fn upload(
 }
 
 /// Runs the media worker until the queue is empty; returns the number of jobs run.
-async fn work(app: &TestApp) -> usize {
+pub(crate) async fn work(app: &TestApp) -> usize {
     let worker = MediaWorker::new(
         app.db.clone(),
         app.state.media.buckets().clone(),
@@ -152,7 +152,7 @@ async fn asset_rows(app: &TestApp) -> i64 {
         .unwrap()
 }
 
-fn jpeg(width: u32, height: u32) -> Vec<u8> {
+pub(crate) fn jpeg(width: u32, height: u32) -> Vec<u8> {
     let img = RgbImage::from_fn(width, height, |x, y| {
         image::Rgb([(x * 255 / width) as u8, (y * 255 / height) as u8, 120])
     });

@@ -1,0 +1,7 @@
+{%- if review.google_url %}
+<div style="margin:24px 0;padding:16px 20px;border:1px solid #e8dcc6;border-radius:6px;">
+<p style="margin:0 0 6px 0;"><strong>{{ review.google_title }}</strong></p>
+<p style="margin:0 0 12px 0;">{{ review.google_text }}</p>
+{{ button(review.google_url, review.google_button) }}
+</div>
+{%- endif %}

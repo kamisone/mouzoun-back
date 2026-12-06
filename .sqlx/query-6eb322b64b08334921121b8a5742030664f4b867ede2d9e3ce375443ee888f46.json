@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.status, r.locale, r.reply_body, r.reply_notified_at,\n                  (rr.email IS NOT NULL OR c.email IS NOT NULL) AS \"has_author_email!\"\n           FROM reviews r\n           LEFT JOIN review_requests rr ON rr.id = r.request_id\n           LEFT JOIN customers c ON c.id = r.customer_id\n           WHERE r.id = $1 FOR UPDATE OF r",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "reply_body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "reply_notified_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "has_author_email!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "6eb322b64b08334921121b8a5742030664f4b867ede2d9e3ce375443ee888f46"
+}

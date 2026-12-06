@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reviews SET rating = $2, title = $3, body = $4, sub_ratings = $5, display_name = $6,\n                            author_country = $7, traveller_type = $8, locale = $9, status = 'pending',\n                            published_at = CASE WHEN $10 THEN NULL ELSE published_at END,\n                            is_featured = false, rejection_reason = NULL, rejection_note = NULL,\n                            published_notified_at = CASE WHEN $10 THEN NULL ELSE published_notified_at END,\n                            moderated_at = NULL, moderated_by = NULL, staff_notified_at = NULL\n                     WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Bpchar",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aba5c85af46a570dccf004697078378d508a1b10470fa3fc0291a0d7201cbcee"
+}

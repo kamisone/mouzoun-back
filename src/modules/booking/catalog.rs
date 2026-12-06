@@ -130,8 +130,12 @@ pub(crate) async fn cards(
                   (SELECT pr.pricing_unit FROM prices pr WHERE pr.product_id = p.id AND pr.is_active
                      AND pr.currency = (SELECT code FROM currencies WHERE is_default) AND pr.amount_minor > 0
                    ORDER BY pr.amount_minor LIMIT 1) AS "from_unit?",
-                  (SELECT avg(r.rating)::float8 FROM reviews r WHERE r.product_id = p.id AND r.status = 'approved') AS "rating_avg?",
-                  (SELECT count(*) FROM reviews r WHERE r.product_id = p.id AND r.status = 'approved') AS "rating_count!",
+                  -- Stars from the review summary (services::reviews), only past the display threshold.
+                  (SELECT round(rs.rating_avg, 1)::float8 FROM review_summaries rs
+                   WHERE rs.subject_type = 'product' AND rs.product_id = p.id
+                     AND rs.review_count >= GREATEST(1, (SELECT (value #>> '{}')::int FROM settings WHERE key = 'reviews.min_count_to_display'))) AS "rating_avg?",
+                  COALESCE((SELECT rs.review_count::int8 FROM review_summaries rs
+                   WHERE rs.subject_type = 'product' AND rs.product_id = p.id), 0) AS "rating_count!",
                   a.accommodation_kind AS "accommodation_kind?", a.max_guests AS "max_guests?",
                   a.surface_m2 AS "surface_m2?: Decimal", a.bed_configuration AS "bed_configuration?",
                   a.min_nights AS "min_nights?", a.inventory_mode AS "inventory_mode?",
@@ -242,7 +246,8 @@ pub struct ProductPage {
     /// Pitches on the site map (unit-mode accommodations).
     pub units: Vec<Value>,
     pub place: Option<Value>,
-    pub reviews: Vec<Value>,
+    /// Reviews block (summary, camp fallback, first page, JSON-LD fragment).
+    pub reviews: crate::services::reviews::public::ProductBlock,
     pub faqs: Vec<Value>,
     pub related: Vec<ProductCard>,
 }
@@ -517,22 +522,15 @@ pub async fn detail(
         "distance_km": p.distance_km, "directions": p.directions, "is_meeting_point": meeting_place.is_some(),
     }));
 
-    let reviews = sqlx::query!(
-        r#"SELECT r.id, r.author_name, r.author_country, r.rating, r.title, r.body, r.experience_date, r.locale,
-                  r.booking_id IS NOT NULL AS "verified!", r.reply_body, r.created_at
-           FROM reviews r WHERE r.product_id = $1 AND r.status = 'approved'
-           ORDER BY r.is_featured DESC, r.created_at DESC LIMIT 12"#,
-        id
+    // Summary, first page and JSON-LD fragment from the one review service.
+    let reviews = crate::services::reviews::public::product_block(
+        &state.db,
+        &state.cache,
+        &state.media.storage(),
+        id,
+        locale.as_str(),
     )
-    .fetch_all(db)
-    .await?
-    .into_iter()
-    .map(|r| serde_json::json!({
-        "id": r.id, "author_name": r.author_name, "author_country": r.author_country, "rating": r.rating,
-        "title": r.title, "body": r.body, "experience_date": r.experience_date, "locale": r.locale,
-        "verified": r.verified, "reply": r.reply_body, "created_at": r.created_at,
-    }))
-    .collect();
+    .await?;
 
     let faqs = sqlx::query!(
         r#"SELECT COALESCE(t.question, d.question) AS "question!", COALESCE(t.answer, d.answer) AS "answer!"

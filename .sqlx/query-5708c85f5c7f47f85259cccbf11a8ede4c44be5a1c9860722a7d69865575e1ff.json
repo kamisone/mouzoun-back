@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.status, r.product_id, r.body, r.published_at, r.published_notified_at, r.request_id,\n                  r.is_featured,\n                  (rr.email IS NOT NULL OR c.email IS NOT NULL) AS \"has_author_email!\"\n           FROM reviews r\n           LEFT JOIN review_requests rr ON rr.id = r.request_id\n           LEFT JOIN customers c ON c.id = r.customer_id\n           WHERE r.id = $1 FOR UPDATE OF r",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "published_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "published_notified_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "request_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "is_featured",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "has_author_email!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "5708c85f5c7f47f85259cccbf11a8ede4c44be5a1c9860722a7d69865575e1ff"
+}

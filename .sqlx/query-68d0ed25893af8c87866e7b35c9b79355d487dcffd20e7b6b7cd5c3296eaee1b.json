@@ -1,0 +1,268 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.status, r.subject_type, r.product_id, p.kind AS \"product_kind?\", pt.name AS \"product_name?\",\n                  r.rating, r.sub_ratings, r.title, r.body, r.display_name, r.author_name, r.author_country,\n                  r.traveller_type, r.locale, r.verified AS \"verified!\", r.source, r.experience_date, r.created_at,\n                  r.updated_at, r.published_at, r.moderated_at, mu.full_name AS \"moderated_by?\", r.rejection_reason,\n                  r.rejection_note, r.moderation_note, r.is_featured, r.reply_body, r.reply_locale, r.replied_at,\n                  r.reply_updated_at, r.reply_notified_at, r.published_notified_at, r.incentive_disclosure,\n                  r.consent_publish_at, r.edit_until, r.booking_id, r.order_id, r.customer_id, r.request_id,\n                  r.ip_hash IS NOT NULL AS \"has_ip!\", o.number AS \"order_number?\"\n           FROM reviews r\n           LEFT JOIN products p ON p.id = r.product_id\n           LEFT JOIN product_translations pt ON pt.product_id = r.product_id AND pt.locale = 'fr'\n           LEFT JOIN users mu ON mu.id = r.moderated_by\n           LEFT JOIN orders o ON o.id = r.order_id\n           WHERE r.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "subject_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "product_kind?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "product_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "rating",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 7,
+        "name": "sub_ratings",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 8,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "author_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "author_country",
+        "type_info": "Bpchar"
+      },
+      {
+        "ordinal": 13,
+        "name": "traveller_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 15,
+        "name": "verified!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 16,
+        "name": "source",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "experience_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 18,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 19,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 20,
+        "name": "published_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 21,
+        "name": "moderated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 22,
+        "name": "moderated_by?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 23,
+        "name": "rejection_reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 24,
+        "name": "rejection_note",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 25,
+        "name": "moderation_note",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 26,
+        "name": "is_featured",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 27,
+        "name": "reply_body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 28,
+        "name": "reply_locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 29,
+        "name": "replied_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 30,
+        "name": "reply_updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 31,
+        "name": "reply_notified_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 32,
+        "name": "published_notified_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 33,
+        "name": "incentive_disclosure",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 34,
+        "name": "consent_publish_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 35,
+        "name": "edit_until",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 36,
+        "name": "booking_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 37,
+        "name": "order_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 38,
+        "name": "customer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 39,
+        "name": "request_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 40,
+        "name": "has_ip!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 41,
+        "name": "order_number?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      false
+    ]
+  },
+  "hash": "68d0ed25893af8c87866e7b35c9b79355d487dcffd20e7b6b7cd5c3296eaee1b"
+}

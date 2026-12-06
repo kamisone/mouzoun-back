@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_media SET sort_order = array_position($2::uuid[], media_id)\n         WHERE review_id = $1 AND media_id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f54605185590b6557ae451c93319a4e8ad3da803f8da8d3e0886e786f64750a2"
+}

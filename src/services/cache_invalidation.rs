@@ -10,6 +10,7 @@
 //! - `gallery:` — photo pages of gallery sections (`modules::pages::gallery`, invalidated with
 //!   their page by `modules::pages::cache`);
 //! - `availability:` — availability calendars and searches (every booking change);
+//! - `reviews:` — public review lists and summaries (`review.updated`);
 //! - `i18n:` — translation status per language (`modules::i18n::report`), rebuilt from content.
 
 use async_trait::async_trait;
@@ -17,7 +18,7 @@ use async_trait::async_trait;
 use crate::{
     db::operations::OutboxEvent,
     infra::cache::Cache,
-    services::{outbox::types, shop::events::types as shop},
+    services::{outbox::types, reviews::events::types as reviews, shop::events::types as shop},
     worker::{HandlerError, OutboxHandler},
 };
 
@@ -29,6 +30,9 @@ pub const AVAILABILITY_PREFIX: &str = "availability:";
 pub const I18N_PREFIX: &str = "i18n:";
 /// Resolved media (`media:<id>:<version>:<locale>`, see `modules::media::resolve`).
 pub const MEDIA_PREFIX: &str = "media:";
+/// Public review lists and summaries (`reviews:<subject>:<locale>:<query>`, see
+/// `services::reviews::public`).
+pub const REVIEWS_PREFIX: &str = "reviews:";
 /// Shop lists and product pages (inside `catalog:`, so product changes reach them too).
 pub const SHOP_CATALOG_PREFIX: &str = "catalog:shop:";
 
@@ -50,9 +54,17 @@ pub fn prefixes_for(event_type: &str) -> &'static [&'static str] {
         shop::VARIANT_UPDATED | shop::STOCK_CHANGED | shop::PROMOTION_UPDATED => {
             &[SHOP_CATALOG_PREFIX]
         }
-        types::SETTINGS_UPDATED => &[SETTINGS_PREFIX, AVAILABILITY_PREFIX, I18N_PREFIX],
+        types::SETTINGS_UPDATED => &[
+            SETTINGS_PREFIX,
+            AVAILABILITY_PREFIX,
+            I18N_PREFIX,
+            REVIEWS_PREFIX,
+        ],
         types::MENU_UPDATED => &[MENUS_PREFIX, I18N_PREFIX],
         types::PAGE_UPDATED => &[PAGES_PREFIX, I18N_PREFIX],
+        // Reviews appear in their own lists, on product pages and cards (stars, JSON-LD) and in
+        // page-builder sections (testimonials, product carousels).
+        reviews::UPDATED => &[REVIEWS_PREFIX, CATALOG_PREFIX, PAGES_PREFIX],
         types::CONTENT_CHANGED => &[I18N_PREFIX],
         types::LOCALES_CHANGED => &[
             CATALOG_PREFIX,
@@ -61,6 +73,7 @@ pub fn prefixes_for(event_type: &str) -> &'static [&'static str] {
             PAGES_PREFIX,
             AVAILABILITY_PREFIX,
             I18N_PREFIX,
+            REVIEWS_PREFIX,
         ],
         types::BOOKING_CREATED
         | types::BOOKING_CONFIRMED
@@ -95,6 +108,7 @@ impl OutboxHandler for CacheInvalidationHandler {
             shop::VARIANT_UPDATED,
             shop::STOCK_CHANGED,
             shop::PROMOTION_UPDATED,
+            reviews::UPDATED,
         ]
     }
 

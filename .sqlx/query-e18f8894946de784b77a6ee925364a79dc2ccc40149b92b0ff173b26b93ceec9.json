@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE status = 'pending') AS \"pending!\",\n                  count(*) FILTER (WHERE status = 'approved') AS \"approved!\",\n                  count(*) FILTER (WHERE status = 'rejected') AS \"rejected!\",\n                  count(*) FILTER (WHERE status = 'spam') AS \"spam!\",\n                  count(*) AS \"all!\",\n                  (SELECT count(DISTINCT review_id) FROM review_reports WHERE status = 'open') AS \"reported!\"\n           FROM reviews",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pending!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "approved!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "rejected!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "spam!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "all!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "reported!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e18f8894946de784b77a6ee925364a79dc2ccc40149b92b0ff173b26b93ceec9"
+}

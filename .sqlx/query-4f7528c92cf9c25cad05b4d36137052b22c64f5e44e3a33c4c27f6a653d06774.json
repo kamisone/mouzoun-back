@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_media SET status = 'approved' WHERE review_id = $1 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4f7528c92cf9c25cad05b4d36137052b22c64f5e44e3a33c4c27f6a653d06774"
+}

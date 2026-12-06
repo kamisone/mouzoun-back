@@ -6,3 +6,4 @@ src/modules/shop/admin/categories.rs	suggested shop categories: seeded reference
 src/services/shop/launch.rs	placeholder shipping rates: seeded reference names in fr, en, ar
 src/services/shop/legal_pages.rs	unit test over the legal templates shipped in fr, en, ar
 src/modules/i18n/locales.rs	unit test sample locales
+src/services/reviews/texts.rs	unit test over the review email wording shipped in fr, en, ar, es, de

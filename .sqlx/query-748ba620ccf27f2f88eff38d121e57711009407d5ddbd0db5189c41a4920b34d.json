@@ -1,0 +1,155 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.status, r.rating, r.subject_type, r.product_id, p.kind AS \"product_kind?\",\n                  pt.name AS \"product_name?\", r.title, r.body, r.display_name, r.author_country, r.locale,\n                  r.verified AS \"verified!\", r.source, r.created_at, r.experience_date, r.is_featured,\n                  r.reply_body IS NOT NULL AS \"has_reply!\",\n                  (SELECT count(*) FROM review_media m WHERE m.review_id = r.id) AS \"photo_count!\",\n                  (SELECT count(*) FROM review_reports rp WHERE rp.review_id = r.id AND rp.status = 'open') AS \"open_reports!\",\n                  count(*) OVER () AS \"total!\"\n           FROM reviews r\n           LEFT JOIN products p ON p.id = r.product_id\n           LEFT JOIN product_translations pt ON pt.product_id = r.product_id AND pt.locale = 'fr'\n           WHERE ($1 = 'all'\n                  OR ($1 = 'reported' AND EXISTS (SELECT 1 FROM review_reports rp WHERE rp.review_id = r.id AND rp.status = 'open'))\n                  OR r.status = $1)\n             AND ($2::int2 IS NULL OR r.rating = $2)\n             AND (NOT $3 OR r.rating <= 3)\n             AND ($4::text IS NULL OR r.subject_type = $4)\n             AND ($5::uuid IS NULL OR r.product_id = $5)\n             AND ($6::text IS NULL OR r.locale = $6)\n             AND (NOT $7 OR EXISTS (SELECT 1 FROM review_media m WHERE m.review_id = r.id))\n             AND ($8::text IS NULL OR ($8 = 'with') = (r.reply_body IS NOT NULL))\n             AND ($9::date IS NULL OR r.created_at >= $9::date)\n             AND ($10::date IS NULL OR r.created_at < $10::date + 1)\n             AND ($11::text IS NULL OR r.source = $11)\n             AND ($12::text IS NULL OR r.body ILIKE $12 OR r.title ILIKE $12 OR r.display_name ILIKE $12\n                  OR r.author_name ILIKE $12)\n           ORDER BY CASE WHEN $1 = 'pending' THEN r.created_at END ASC, r.created_at DESC, r.id\n           LIMIT $13 OFFSET $14",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "rating",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "subject_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "product_kind?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "product_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "author_country",
+        "type_info": "Bpchar"
+      },
+      {
+        "ordinal": 11,
+        "name": "locale",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "verified!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 13,
+        "name": "source",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "experience_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 16,
+        "name": "is_featured",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 17,
+        "name": "has_reply!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 18,
+        "name": "photo_count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 19,
+        "name": "open_reports!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 20,
+        "name": "total!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int2",
+        "Bool",
+        "Text",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Text",
+        "Date",
+        "Date",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "748ba620ccf27f2f88eff38d121e57711009407d5ddbd0db5189c41a4920b34d"
+}

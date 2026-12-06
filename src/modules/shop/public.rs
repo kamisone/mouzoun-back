@@ -256,6 +256,22 @@ pub async fn product(
     )
     .await?
     .ok_or(AppError::NotFound)?;
+    let mut p = p;
+    if let Some(id) = p
+        .get("id")
+        .and_then(|v| v.as_str())
+        .and_then(|v| v.parse().ok())
+    {
+        let block = crate::services::reviews::public::product_block(
+            &state.db,
+            &state.cache,
+            &state.media.storage(),
+            id,
+            locale.as_str(),
+        )
+        .await?;
+        p["reviews"] = serde_json::to_value(block).map_err(anyhow::Error::from)?;
+    }
     state.cache.set_json(&key, &p, CATALOG_TTL).await;
     Ok(Json(p))
 }

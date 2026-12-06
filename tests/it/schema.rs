@@ -3,7 +3,7 @@
 
 use mouzoun_api::db::{
     bookings::*, catalog::*, content::*, identity::*, inventory::*, media::*, operations::*,
-    pricing::*, shop::*, taxonomy::*,
+    pricing::*, reviews::*, shop::*, taxonomy::*,
 };
 use mouzoun_api::modules::pages::model::{RefType, RevisionStatus, SectionCategory, VisibleOn};
 use sqlx::PgPool;
@@ -164,6 +164,14 @@ async fn rust_enums_mirror_the_check_constraints(db: PgPool) {
         "staff_tasks"."status" => StaffTaskStatus,
         "reviews"."source" => ReviewSource,
         "reviews"."status" => ReviewStatus,
+        "reviews"."subject_type" => ReviewSubject,
+        "reviews"."traveller_type" => TravellerType,
+        "reviews"."rejection_reason" => RejectionReason,
+        "review_requests"."status" => ReviewRequestStatus,
+        "review_media"."status" => ReviewMediaStatus,
+        "review_reports"."reason" => ReportReason,
+        "review_reports"."status" => ReportStatus,
+        "review_email_suppressions"."reason" => SuppressionReason,
         "pages"."page_type" => PageType,
         "pages"."status" => PageStatus,
         "nav_menu_items"."link_type" => NavLinkType,
@@ -204,7 +212,7 @@ async fn rust_enums_mirror_the_check_constraints(db: PgPool) {
         "shipping_rates"."delivery_type" => DeliveryType,
         "shop_products"."withdrawal_exemption" => WithdrawalExemption,
     );
-    assert_eq!(checked, 93);
+    assert_eq!(checked, 101);
 }
 
 #[sqlx::test(migrations = "./migrations")]

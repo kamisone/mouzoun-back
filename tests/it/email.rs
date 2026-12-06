@@ -33,6 +33,7 @@ fn mailer(db: &PgPool, sender: &Arc<RecordingSender>) -> Mailer {
             media_base_url: "https://cdn.test".into(),
             link_secret: JWT_SECRET.into(),
             reply_to: None,
+            api_public_url: "https://api.mouzoun.test".into(),
         },
     )
 }
@@ -303,7 +304,7 @@ async fn every_customer_template_is_translated_into_spanish_and_german(db: PgPoo
         used
     };
     let customer = TEMPLATE_CODES.iter().filter(|c| !c.starts_with("staff_"));
-    assert_eq!(customer.clone().count(), 45);
+    assert_eq!(customer.clone().count(), 50);
     for code in customer {
         let rows: Vec<(String, String, String)> = sqlx::query_as(
             "SELECT t.locale, t.subject, t.body_html FROM email_template_translations t

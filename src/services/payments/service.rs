@@ -875,6 +875,7 @@ async fn after_refund(tx: &mut PgConnection, payment_id: Uuid) -> sqlx::Result<U
     .fetch_one(&mut *tx)
     .await?;
     recompute_paid(tx, booking_id).await?;
+    crate::services::reviews::requests::after_refund(tx, booking_id).await?;
     Ok(booking_id)
 }
 

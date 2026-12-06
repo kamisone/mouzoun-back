@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT value #>> '{}' FROM settings WHERE key = 'reviews.policy_page_id'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "?column?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1f03d6f3aac884975a022ae205d2b140f1eeba5be21590fb050b453df281c8c7"
+}

@@ -37,6 +37,74 @@ pub fn spawn_all(state: &AppState, shutdown: CancellationToken) -> Vec<JoinHandl
                 move || booking_ops::run_once(db.clone(), payments.clone())
             },
         ),
+        // Review requests: plan, send in the window, one reminder, expire (services::reviews).
+        every(
+            "review requests",
+            Duration::from_secs(15 * 60),
+            shutdown.clone(),
+            {
+                let db = state.db.clone();
+                move || {
+                    let db = db.clone();
+                    async move {
+                        crate::services::reviews::requests::run_once(&db, chrono::Utc::now())
+                            .await?;
+                        Ok(())
+                    }
+                }
+            },
+        ),
+        // Guest photos uploaded from a review form but never submitted: trashed after 24 h (the
+        // media cleanup deletes their files).
+        every(
+            "review photos",
+            Duration::from_secs(3600),
+            shutdown.clone(),
+            {
+                let db = state.db.clone();
+                move || {
+                    let db = db.clone();
+                    async move {
+                        crate::services::reviews::photos::cleanup(&db, chrono::Utc::now()).await?;
+                        Ok(())
+                    }
+                }
+            },
+        ),
+        // New reviews of the past hour in one email to the staff (1-2 stars are sent at once).
+        every(
+            "review staff digest",
+            Duration::from_secs(3600),
+            shutdown.clone(),
+            {
+                let db = state.db.clone();
+                move || {
+                    let db = db.clone();
+                    async move {
+                        crate::services::reviews::notify::queue_digest(&db).await?;
+                        Ok(())
+                    }
+                }
+            },
+        ),
+        // Reviews: IP hashes and request emails purged after their retention, published reviews
+        // archived after `reviews.retention_years` (daily; the brief's "monthly" is a ceiling).
+        every(
+            "review retention",
+            Duration::from_secs(24 * 3600),
+            shutdown.clone(),
+            {
+                let db = state.db.clone();
+                move || {
+                    let db = db.clone();
+                    async move {
+                        crate::services::reviews::privacy::retention(&db, chrono::Utc::now())
+                            .await?;
+                        Ok(())
+                    }
+                }
+            },
+        ),
         every("shop holds", Duration::from_secs(60), shutdown.clone(), {
             let (db, payments) = (state.db.clone(), state.shop_payments.clone());
             move || {

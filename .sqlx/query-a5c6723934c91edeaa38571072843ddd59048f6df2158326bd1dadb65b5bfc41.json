@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.rating, r.display_name, r.body, pt.name AS \"product?\"\n           FROM reviews r\n           LEFT JOIN products p ON p.id = r.product_id\n           LEFT JOIN product_translations pt ON pt.product_id = p.id AND pt.locale = 'fr'\n           WHERE r.id = ANY($1) ORDER BY r.rating, r.created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rating",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "product?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "a5c6723934c91edeaa38571072843ddd59048f6df2158326bd1dadb65b5bfc41"
+}

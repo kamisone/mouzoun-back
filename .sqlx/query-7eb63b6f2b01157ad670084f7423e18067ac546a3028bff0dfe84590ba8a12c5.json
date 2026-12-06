@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_requests SET status = 'reminded', reminder_token_hash = $2, reminded_at = $3 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7eb63b6f2b01157ad670084f7423e18067ac546a3028bff0dfe84590ba8a12c5"
+}

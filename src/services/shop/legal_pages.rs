@@ -132,6 +132,14 @@ pub const KNOWN_TOKENS: &[&str] = &[
     "shipping.rates",
     "shipping.customs",
     "cookies.table",
+    "reviews.delay_hours",
+    "reviews.reminder_days",
+    "reviews.link_days",
+    "reviews.edit_hours",
+    "reviews.photos_max",
+    "reviews.retention_years",
+    "reviews.technical_days",
+    "reviews.reasons",
 ];
 
 /// Token names in a text, in order (`{{ name }}`, spaces allowed inside the braces).
@@ -843,6 +851,8 @@ pub async fn values(
     v.insert("shipping.rates".into(), rates);
     v.insert("shipping.customs".into(), customs);
     v.insert("cookies.table".into(), cookies_table(locale));
+    // The reviews policy page ("Comment nous recueillons les avis") reads the review settings.
+    v.extend(crate::services::reviews::policy::token_values(conn, locale).await?);
     Ok(v)
 }
 

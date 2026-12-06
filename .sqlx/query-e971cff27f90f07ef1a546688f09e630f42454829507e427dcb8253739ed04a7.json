@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE bookings SET status = 'completed', checked_in_at = COALESCE(checked_in_at, now()),\n                    checked_out_at = now()\n             WHERE reference = $1 AND status IN ('pending', 'awaiting_payment', 'confirmed', 'checked_in')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e971cff27f90f07ef1a546688f09e630f42454829507e427dcb8253739ed04a7"
+}

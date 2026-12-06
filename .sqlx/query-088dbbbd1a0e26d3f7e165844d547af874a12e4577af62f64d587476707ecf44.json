@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.code FROM locales l WHERE l.is_active\n                   AND NOT EXISTS (SELECT 1 FROM page_translations t WHERE t.page_id = $1 AND t.locale = l.code)\n                 ORDER BY l.sort_order",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "088dbbbd1a0e26d3f7e165844d547af874a12e4577af62f64d587476707ecf44"
+}

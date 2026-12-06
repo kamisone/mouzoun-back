@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reviews SET status = 'rejected', rejection_reason = $2, rejection_note = $3,\n                        is_featured = false, moderated_at = $4, moderated_by = $5,\n                        edit_token_hash = $6, edit_until = CASE WHEN $7 THEN $8 ELSE edit_until END\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Uuid",
+        "Bytea",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9f079e02a8937872c582eebf56a6da9b004589fa79173b2d7791bbbedbe4c73a"
+}

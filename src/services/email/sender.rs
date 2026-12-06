@@ -27,6 +27,9 @@ pub struct OutgoingEmail {
     pub reply_to: Option<String>,
     /// Files sent with the email (terms of sale, withdrawal form...).
     pub attachments: Vec<Attachment>,
+    /// One-click unsubscribe URL (RFC 8058): `List-Unsubscribe` + `List-Unsubscribe-Post`
+    /// headers. Only review requests carry one (the newsletter has its own confirmation flow).
+    pub list_unsubscribe: Option<String>,
 }
 
 /// A file attached to an email.
@@ -127,6 +130,18 @@ impl EmailSender for SmtpSender {
             .map_err(invalid)?;
         if let Some(reply_to) = reply_to.or_else(|| self.reply_to.clone()) {
             builder = builder.reply_to(reply_to);
+        }
+        if let Some(url) = &msg.list_unsubscribe {
+            use lettre::message::header::{HeaderName, HeaderValue};
+            builder = builder
+                .raw_header(HeaderValue::new(
+                    HeaderName::new_from_ascii_str("List-Unsubscribe"),
+                    format!("<{url}>"),
+                ))
+                .raw_header(HeaderValue::new(
+                    HeaderName::new_from_ascii_str("List-Unsubscribe-Post"),
+                    "List-Unsubscribe=One-Click".into(),
+                ));
         }
         let body = MultiPart::alternative_plain_html(msg.text, msg.html);
         let email = if msg.attachments.is_empty() {

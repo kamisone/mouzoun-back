@@ -171,7 +171,7 @@ fn weekday_name(day: Weekday, locale: &str) -> &'static str {
     }
 }
 
-fn month_name(month: u32, locale: &str) -> &'static str {
+pub fn month_name(month: u32, locale: &str) -> &'static str {
     let i = (month as usize).saturating_sub(1).min(11);
     match lang(locale) {
         "fr" => [

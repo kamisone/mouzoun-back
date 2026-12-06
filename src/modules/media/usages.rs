@@ -93,6 +93,9 @@ pub async fn list(conn: &mut PgConnection, media_id: Uuid) -> sqlx::Result<Vec<U
                UNION ALL
                SELECT us.full_name, NULL, NULL, NULL FROM users us
                WHERE u.entity_type = 'user' AND us.id::text = u.entity_id
+               UNION ALL
+               SELECT rv.display_name, rv.status, NULL, NULL FROM reviews rv
+               WHERE u.entity_type = 'review' AND rv.id::text = u.entity_id
                LIMIT 1
            ) x ON true
            ORDER BY 1, 5, 3"#,
@@ -160,6 +163,8 @@ fn type_label(entity_type: &str, kind: Option<&str>) -> &'static str {
         ("email_template", _) => "Modèle d'e-mail",
         ("invoice", _) => "Facture",
         ("user", _) => "Compte client",
+        ("review", _) => "Avis client",
+        ("review_request", _) => "Avis en cours de rédaction",
         _ => "Autre",
     }
 }
@@ -170,6 +175,7 @@ fn field_label(field: &str) -> &'static str {
         "gallery" => "Galerie",
         "og_image" => "Image de partage",
         "video" => "Vidéo",
+        "photo" => "Photo de client",
         "itinerary" => "Étape d'itinéraire",
         "swatch" => "Pastille",
         "variant_image" => "Image de variante",
@@ -203,6 +209,7 @@ fn admin_url(
         ("page", _) => format!("/admin/pages/{id}/builder"),
         ("page_section", _) => format!("/admin/pages/{}/builder?block={id}", page_id?),
         ("variation_attribute", _) => "/admin/shop/variations".to_string(),
+        ("review", _) => format!("/admin/reviews?review={id}"),
         ("setting", _) if id.starts_with("seo.") => "/admin/seo".to_string(),
         ("setting", _) if id.starts_with("email.") => "/admin/emails".to_string(),
         _ => return None,

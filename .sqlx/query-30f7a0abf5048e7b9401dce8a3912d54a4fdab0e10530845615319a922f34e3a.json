@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(\n                 (SELECT np.enabled FROM notification_preferences np\n                   WHERE np.user_id = $1 AND np.category = 'review_alerts' AND np.channel = 'email'),\n                 EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id\n                         WHERE ur.user_id = $1 AND ro.code IN ('super_admin', 'manager'))) AS \"on!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "on!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "30f7a0abf5048e7b9401dce8a3912d54a4fdab0e10530845615319a922f34e3a"
+}

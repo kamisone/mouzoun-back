@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_reports SET status = $2, handled_by = $3, handled_at = $4, handling_note = $5\n         WHERE status = 'open' AND (id = $1 OR ($6 AND review_id = $7))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5817c431730a4441b61312cf3fd5974d4992e10114ea31e6053013c2027b7fd"
+}

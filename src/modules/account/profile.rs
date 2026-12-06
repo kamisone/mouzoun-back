@@ -315,7 +315,11 @@ pub async fn notifications(
     .await?
     .unwrap_or(false);
     let mut out = serde_json::Map::new();
-    for category in NotificationCategory::ALL {
+    // `review_alerts` is a staff preference (new reviews to moderate), not shown to guests.
+    for category in NotificationCategory::ALL
+        .iter()
+        .filter(|c| **c != NotificationCategory::ReviewAlerts)
+    {
         let mut channels = serde_json::Map::new();
         for channel in NotificationChannel::ALL {
             // Defaults: reminders and review requests by email on; offers only with consent.
@@ -351,6 +355,9 @@ pub async fn set_notification(
     guest: GuestUser,
     Json(body): Json<PreferenceBody>,
 ) -> AppResult<Json<Value>> {
+    if body.category == NotificationCategory::ReviewAlerts {
+        return Err(field("category", "unknown"));
+    }
     let now = Utc::now();
     let mut tx = state.db.begin().await?;
     sqlx::query!(

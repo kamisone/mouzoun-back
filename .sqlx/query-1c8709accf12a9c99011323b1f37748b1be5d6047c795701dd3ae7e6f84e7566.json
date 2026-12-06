@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.review_id, m.media_id FROM review_media m\n         JOIN media_assets a ON a.id = m.media_id\n         WHERE m.review_id = ANY($1) AND m.status = 'approved'\n           AND a.visibility = 'public' AND a.status = 'ready' AND a.deleted_at IS NULL\n         ORDER BY m.review_id, m.sort_order, m.created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "review_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "media_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "1c8709accf12a9c99011323b1f37748b1be5d6047c795701dd3ae7e6f84e7566"
+}

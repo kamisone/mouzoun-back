@@ -144,6 +144,7 @@ fn mailer(db: &PgPool, sender: &Arc<RecordingSender>) -> Mailer {
             media_base_url: "https://cdn.test".into(),
             link_secret: JWT_SECRET.into(),
             reply_to: None,
+            api_public_url: "https://api.mouzoun.test".into(),
         },
     )
 }

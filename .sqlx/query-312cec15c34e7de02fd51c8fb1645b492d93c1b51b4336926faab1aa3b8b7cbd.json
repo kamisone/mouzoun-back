@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.first_name AS \"first_name?\", c.last_name, c.country_code AS \"country?\",\n                  b.arrival_date AS \"arrival?\", b.departure_date AS \"departure?\",\n                  o.completed_at AS \"order_completed_at?\"\n           FROM review_requests q\n           LEFT JOIN customers c ON c.id = q.customer_id\n           LEFT JOIN bookings b ON b.id = q.booking_id\n           LEFT JOIN orders o ON o.id = q.order_id\n           WHERE q.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "first_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "country?",
+        "type_info": "Bpchar"
+      },
+      {
+        "ordinal": 3,
+        "name": "arrival?",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 4,
+        "name": "departure?",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 5,
+        "name": "order_completed_at?",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "312cec15c34e7de02fd51c8fb1645b492d93c1b51b4336926faab1aa3b8b7cbd"
+}

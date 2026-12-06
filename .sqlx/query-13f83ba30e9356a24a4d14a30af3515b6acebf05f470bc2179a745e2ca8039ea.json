@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_requests\n                 SET email = $2, status = 'scheduled', scheduled_for = $3, expires_at = $4, cancel_reason = NULL,\n                     sent_at = NULL, reminder_due_at = NULL, reminded_at = NULL, reminder_token_hash = NULL\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "citext",
+            "kind": "Simple"
+          }
+        },
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "13f83ba30e9356a24a4d14a30af3515b6acebf05f470bc2179a745e2ca8039ea"
+}

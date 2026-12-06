@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO review_requests (booking_id, customer_id, email, locale, token_hash, product_ids,\n                                          status, scheduled_for, expires_at, experience_ended_at)\n             VALUES ($1, $2, $3, $4, $5, $6, 'scheduled', $7, $8, $9) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "citext",
+            "kind": "Simple"
+          }
+        },
+        "Text",
+        "Bytea",
+        "UuidArray",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f76272cd5c07fc6f2b12f871703481d9be70b8612b4686bb8f4a087874d0b543"
+}

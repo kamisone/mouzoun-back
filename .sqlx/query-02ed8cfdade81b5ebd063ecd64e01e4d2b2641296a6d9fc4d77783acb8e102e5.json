@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_requests\n             SET status = 'sent', token_hash = $2, sent_at = $3::timestamptz, expires_at = $4,\n                 reminder_due_at = CASE WHEN $5 THEN $3::timestamptz + make_interval(days => $6::int) END\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Timestamptz",
+        "Timestamptz",
+        "Bool",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "02ed8cfdade81b5ebd063ecd64e01e4d2b2641296a6d9fc4d77783acb8e102e5"
+}

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT media_id AS \"id!\" FROM (\n               SELECT u.media_id, 0 AS attached, 0 AS sort_order, u.created_at FROM review_uploads u WHERE u.request_id = $1\n               UNION ALL\n               SELECT m.media_id, 1, m.sort_order, m.created_at FROM review_media m\n               JOIN reviews r ON r.id = m.review_id\n               WHERE r.request_id = $1 AND m.status <> 'rejected'\n           ) x ORDER BY attached DESC, sort_order, created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "76823c706b1721f4c22aa44f93d455a676e6387337ca361e8301d62cf0d5cdad"
+}

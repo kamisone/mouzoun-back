@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification_preferences (user_id, category, channel, enabled)\n         VALUES ($1, 'review_alerts', 'email', $2)\n         ON CONFLICT (user_id, category, channel) DO UPDATE SET enabled = EXCLUDED.enabled",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "13258c2acd687ab11a04910e3d88f75d270c9741b7339a37806c8dd3f38724f6"
+}

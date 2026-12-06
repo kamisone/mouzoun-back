@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE status = 'approved' AND published_at >= $1) AS \"count!\",\n                  round(avg(rating) FILTER (WHERE status = 'approved' AND published_at >= $1), 1)::float8 AS \"average?\",\n                  count(*) FILTER (WHERE status = 'pending') AS \"pending!\",\n                  count(*) FILTER (WHERE status = 'approved' AND published_at >= $1 AND reply_body IS NOT NULL) AS \"replied!\",\n                  (SELECT count(DISTINCT review_id) FROM review_reports WHERE status = 'open') AS \"reports!\"\n           FROM reviews",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "average?",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 2,
+        "name": "pending!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "replied!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "reports!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "24e9131eb95cafd2ddb2463fc6ebbc358e1050354c96dc4a39ea791e3eeb21b3"
+}

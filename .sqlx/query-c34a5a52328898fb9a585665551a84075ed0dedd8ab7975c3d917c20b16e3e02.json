@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.code AS \"code!\", l.code AS \"locale!\"\n           FROM unnest($1::text[]) AS c(code) CROSS JOIN locales l\n           WHERE l.is_active AND NOT EXISTS (\n               SELECT 1 FROM email_templates t JOIN email_template_translations tt ON tt.email_template_id = t.id\n               WHERE t.code = c.code::citext AND t.is_active AND tt.locale = l.code)\n           ORDER BY c.code, l.sort_order",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "locale!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "c34a5a52328898fb9a585665551a84075ed0dedd8ab7975c3d917c20b16e3e02"
+}

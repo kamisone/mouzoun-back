@@ -129,7 +129,6 @@ pub fn booking(b: &BookingFacts, lines: &[LineFacts], env: &ViewEnv<'_>) -> (Val
         "reference": b.reference,
         "status": b.status,
         "url": links::booking_url(env.site_url, env.locale, &b.reference, &token),
-        "review_url": links::review_url(env.site_url, env.locale, &b.reference, &token),
         "arrival_date": b.arrival.map(|d| d.to_string()),
         "departure_date": b.departure.map(|d| d.to_string()),
         "nights": nights,

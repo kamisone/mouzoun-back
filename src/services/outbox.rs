@@ -42,7 +42,8 @@ pub enum Event {
     BookingPreArrivalDue {
         booking_id: Uuid,
     },
-    /// Scheduled: N days after the stay is completed.
+    /// Former review request (before 0046): no longer produced; events already queued are
+    /// skipped by the email handler (`services::reviews` sends requests now).
     BookingReviewDue {
         booking_id: Uuid,
     },
@@ -220,6 +221,7 @@ pub enum Event {
     },
     /// Shop events (orders, stock, carts, provider webhooks): see [`crate::services::shop::events`].
     Shop(crate::services::shop::events::ShopEvent),
+    Review(crate::services::reviews::events::ReviewEvent),
 }
 
 /// Payload of every `booking.*` event.
@@ -381,6 +383,7 @@ impl Event {
             Self::MediaUpdated { .. } => MEDIA_UPDATED,
             Self::MediaLicencesExpiring { .. } => MEDIA_LICENCES_EXPIRING,
             Self::Shop(e) => e.event_type(),
+            Self::Review(e) => e.event_type(),
         }
     }
 
@@ -601,6 +604,7 @@ impl Event {
                 ("media_licences", week.clone(), json!({ "week": week }))
             }
             Self::Shop(e) => e.parts(),
+            Self::Review(e) => e.parts(),
         }
     }
 }

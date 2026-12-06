@@ -20,6 +20,20 @@ use crate::{
     web::pagination::{PageParams, Paginated},
 };
 
+/// A checked file, ready to be stored ([`MediaService::store`]).
+struct Stored {
+    filename: String,
+    kind: &'static policy::FileKind,
+    size: i64,
+    checksum: String,
+    bytes: bytes::Bytes,
+    folder_id: Option<Uuid>,
+    uploaded_by: Option<Uuid>,
+    private: bool,
+    origin: &'static str,
+    actor: crate::services::audit::Actor,
+}
+
 #[derive(Clone)]
 pub struct MediaService {
     db: PgPool,
@@ -138,7 +152,93 @@ impl MediaService {
             }
         }
 
-        let private = file.visibility == MediaVisibility::Private;
+        let stored = self
+            .store(Stored {
+                filename,
+                kind,
+                size,
+                checksum,
+                bytes: file.bytes,
+                folder_id: file.folder_id,
+                uploaded_by: Some(staff.id),
+                private: file.visibility == MediaVisibility::Private,
+                origin: "library",
+                actor: staff.actor(),
+            })
+            .await?;
+        self.get(stored).await
+    }
+
+    /// A guest photo of the review form (`/public/reviews/{token}/uploads`): an image only (never
+    /// SVG), at most `max_bytes`, stored **private** with origin `review` in "Avis clients / En
+    /// attente", then processed like any upload (real type from the bytes, re-encoded variants, all
+    /// metadata including EXIF GPS removed, megapixel limit). Returns the new asset id.
+    pub async fn upload_guest_photo(
+        &self,
+        file: NewUpload,
+        max_bytes: i64,
+        folder_id: Option<Uuid>,
+    ) -> AppResult<Uuid> {
+        let filename = policy::sanitize_filename(&file.filename);
+        let size = i64::try_from(file.bytes.len()).unwrap_or(i64::MAX);
+        if size == 0 {
+            return Err(AppError::domain(
+                StatusCode::BAD_REQUEST,
+                "empty_file",
+                "the file is empty",
+            ));
+        }
+        let head = &file.bytes[..file.bytes.len().min(4096)];
+        let kind = policy::check(&file.content_type, &file.filename, head)
+            .ok()
+            .filter(|k| k.class == Class::Image)
+            .ok_or_else(|| {
+                AppError::domain(
+                    StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                    "not_an_image",
+                    "only photos are accepted (JPEG, PNG, WebP, HEIC)",
+                )
+            })?;
+        let max = self.limit(Class::Image).await?.min(max_bytes);
+        if size > max {
+            return Err(AppError::domain(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "file_too_large",
+                "the photo is too large",
+            )
+            .with_details(json!({ "max_bytes": max })));
+        }
+        let checksum = sha256_hex(&file.bytes);
+        self.store(Stored {
+            filename,
+            kind,
+            size,
+            checksum,
+            bytes: file.bytes,
+            folder_id,
+            uploaded_by: None,
+            private: true,
+            origin: "review",
+            actor: crate::services::audit::Actor::system(),
+        })
+        .await
+    }
+
+    /// Stores a checked file as a temporary object and queues its processing (shared by staff
+    /// uploads and guest photos).
+    async fn store(&self, file: Stored) -> AppResult<Uuid> {
+        let Stored {
+            filename,
+            kind,
+            size,
+            checksum,
+            bytes,
+            folder_id,
+            uploaded_by,
+            private,
+            origin,
+            actor,
+        } = file;
         let storage = self.buckets.for_private(private).clone();
         let id = Uuid::now_v7();
         let created_at = Utc::now();
@@ -146,10 +246,10 @@ impl MediaService {
         sqlx::query!(
             "INSERT INTO media_assets (id, folder_id, bucket, object_key, original_filename, mime_type, kind,
                                        size_bytes, checksum_sha256, uploaded_by, visibility, status, created_at,
-                                       updated_at, search_text)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'uploading', $12, $12, media_search_text($5))",
+                                       updated_at, search_text, origin)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'uploading', $12, $12, media_search_text($5), $13)",
             id,
-            file.folder_id,
+            folder_id,
             storage.bucket_name(),
             tmp,
             filename,
@@ -157,16 +257,17 @@ impl MediaService {
             kind.media_kind(),
             size,
             checksum,
-            staff.id,
+            uploaded_by,
             if private { "private" } else { "public" },
             created_at,
+            origin,
         )
         .execute(&self.db)
         .await?;
         let stored = storage
             .put(
                 &tmp,
-                file.bytes,
+                bytes,
                 &PutOptions::new(
                     kind.content_type,
                     ObjectAcl::Private,
@@ -190,15 +291,15 @@ impl MediaService {
         jobs::enqueue(&mut tx, id, JobKind::Process, 1).await?;
         audit::record(
             &mut tx,
-            &staff.actor(),
+            &actor,
             "media.uploaded",
             "media_asset",
             &id.to_string(),
-            json!({ "filename": filename, "mime_type": kind.content_type, "size_bytes": size }),
+            json!({ "filename": filename, "mime_type": kind.content_type, "size_bytes": size, "origin": origin }),
         )
         .await?;
         tx.commit().await?;
-        self.get(id).await
+        Ok(id)
     }
 
     /// `Réessayer` on a failed upload: the job runs again on the uploaded file (kept one day).

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM review_media rm\n               JOIN reviews r ON r.id = rm.review_id\n               JOIN media_assets m ON m.id = rm.media_id\n               WHERE rm.media_id = $1 AND rm.status = 'approved' AND r.status = 'approved'\n                 AND m.deleted_at IS NULL) AS \"ok!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ok!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4ee1c3b9b4f5f38b393289540f5c96c34ae4206840ed9c4df9e4e0913971886e"
+}

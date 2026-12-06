@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE review_media SET status = $3 WHERE review_id = $1 AND media_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "24686aefe8a85c9035f1c28e52a684bba165812ce470d9692c48069824e37bd2"
+}

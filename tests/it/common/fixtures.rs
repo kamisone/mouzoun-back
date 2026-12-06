@@ -75,7 +75,7 @@ pub fn meta(email: &str) -> BookingRequestMeta {
     }
 }
 
-async fn product(db: &PgPool, kind: &str, name: &str, slug: &str) -> Uuid {
+pub async fn product(db: &PgPool, kind: &str, name: &str, slug: &str) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO products (id, kind, status, published_at) VALUES ($1, $2, 'published', now())",

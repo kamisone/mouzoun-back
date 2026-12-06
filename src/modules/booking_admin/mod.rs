@@ -3,7 +3,7 @@
 //! | endpoint | permission |
 //! |---|---|
 //! | GET dashboard/today | dashboard.read |
-//! | GET booking/go-live (checklist), PUT booking/enabled (refused while a required check fails) | dashboard.read / settings.write |
+//! | GET booking/go-live (checklist), PUT booking/enabled (refused while a required check fails), PUT booking/go-live/review-checks (owner confirmations for guest reviews) | dashboard.read / settings.write |
 //! | GET bookings, GET bookings/{id}, GET bookings/export.csv | bookings.read |
 //! | POST quote, POST bookings (manual), PATCH bookings/{id}, POST …/accept, …/decline, …/check-in, …/check-out, …/no-show, …/notes, …/resend, POST …/payment-link | bookings.write |
 //! | POST …/cancel, POST …/items/cancel | bookings.cancel |
@@ -32,6 +32,7 @@ pub fn admin_routes() -> Router<AppState> {
         .route("/dashboard/today", get(dashboard::today))
         .route("/booking/go-live", get(go_live::checklist))
         .route("/booking/enabled", put(go_live::switch))
+        .route("/booking/go-live/review-checks", put(go_live::review_check))
         .route("/quote", post(bookings::quote))
         .route("/customers", get(bookings::customers))
         .route("/bookings", get(bookings::list).post(bookings::create))

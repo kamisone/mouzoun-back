@@ -18,7 +18,13 @@ text_enum!(TokenPurpose {
 });
 text_enum!(SessionKind { Guest = "guest", Staff = "staff" });
 text_enum!(IdentityProvider { Google = "google", Apple = "apple", Facebook = "facebook" });
-text_enum!(NotificationCategory { Reminders = "reminders", Offers = "offers", Reviews = "reviews" });
+text_enum!(NotificationCategory {
+    Reminders = "reminders",
+    Offers = "offers",
+    Reviews = "reviews",
+    // Staff: the "new review to moderate" email.
+    ReviewAlerts = "review_alerts",
+});
 text_enum!(NotificationChannel { Email = "email", Sms = "sms", Whatsapp = "whatsapp" });
 text_enum!(DeletionRequestedBy { Customer = "customer", Staff = "staff" });
 text_enum!(SettingValueType {

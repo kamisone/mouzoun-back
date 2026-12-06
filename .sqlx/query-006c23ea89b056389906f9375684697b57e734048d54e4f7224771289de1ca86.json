@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reviews SET staff_notified_at = now() WHERE id = ANY($1) AND staff_notified_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "006c23ea89b056389906f9375684697b57e734048d54e4f7224771289de1ca86"
+}
