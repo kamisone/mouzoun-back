@@ -1076,10 +1076,18 @@ async fn section_data(
                 .map(|r| json!({"id": r.id, "kind": r.kind, "name": r.name, "description": r.description, "lat": r.lat,
                                 "lng": r.lng, "distance_km": r.distance_km, "cover_media_id": r.cover_media_id}))
                 .collect();
-            let camp = public_settings(state, &["location.latitude", "location.longitude"]).await?;
+            let camp = public_settings(
+                state,
+                &["location.latitude", "location.longitude", "contact.address"],
+            )
+            .await?;
+            let address = camp
+                .get("contact.address")
+                .and_then(|a| a.get(locale).or_else(|| a.get(lang.fill())))
+                .cloned();
             json!({
                 "places": in_order(&ids, places, |v| v["id"].as_str().and_then(|s| s.parse().ok()).unwrap_or_default()),
-                "camp": { "lat": camp.get("location.latitude"), "lng": camp.get("location.longitude") }
+                "camp": { "lat": camp.get("location.latitude"), "lng": camp.get("location.longitude"), "address": address }
             })
         }
         "contact" => {

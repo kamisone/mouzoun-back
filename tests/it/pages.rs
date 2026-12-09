@@ -1526,3 +1526,41 @@ async fn only_publishers_change_a_page_type(db: PgPool) {
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(tree(&app, page).await["page"]["page_type"], "page");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_map_section_carries_the_camp_position_and_its_address_in_the_language(db: PgPool) {
+    let app = TestApp::new(db.clone()).await;
+    sqlx::query("UPDATE settings SET value = $1 WHERE key = 'contact.address'")
+        .bind(json!({"fr": "Douar M'ssici, Maroc", "en": "M'ssici village, Morocco"}))
+        .execute(&db)
+        .await
+        .unwrap();
+    let page = new_page(&app, "home", "accueil").await;
+    save_ok(
+        &app,
+        page,
+        json!([section(
+            "map",
+            json!({"zoom": 9}),
+            json!({"fr": {"title": "Nous trouver"}})
+        )]),
+    )
+    .await;
+    publish(&app, page, json!({})).await;
+
+    let (_, fr) = public(&app, "/v1/pages/home").await;
+    let camp = &section_of(&fr, "map")["data"]["camp"];
+    assert_eq!(camp["address"], "Douar M'ssici, Maroc");
+    assert!(camp["lat"].is_number() && camp["lng"].is_number(), "{camp}");
+    let (_, en) = public(&app, "/v1/pages/home?locale=en").await;
+    assert_eq!(
+        section_of(&en, "map")["data"]["camp"]["address"],
+        "M'ssici village, Morocco"
+    );
+    let (_, ar) = public(&app, "/v1/pages/home?locale=ar").await;
+    assert_eq!(
+        section_of(&ar, "map")["data"]["camp"]["address"],
+        "Douar M'ssici, Maroc",
+        "no Arabic address: the default language's"
+    );
+}
