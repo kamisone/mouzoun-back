@@ -850,8 +850,27 @@ pub async fn checkout_handler(
         user_agent: client.user_agent.clone(),
         now: Utc::now(),
     };
+    let visit = crate::modules::analytics::checkout_visit(
+        &state,
+        &client,
+        &jar,
+        &headers,
+        body.analytics.as_ref(),
+    )
+    .await;
     let result = idempotent(&state.cache, "shop_checkout", Some(key.clone()), || async {
         let r = checkout::checkout(&env, cart_id, customer, &body, &key).await?;
+        {
+            // Card payments complete within the hour; offline orders convert at once.
+            crate::services::analytics::conversions::remember(
+                &state.cache,
+                crate::services::analytics::conversions::Kind::Order,
+                r.order_id,
+                visit.as_ref(),
+                StdDuration::from_secs(25 * 3600),
+            )
+            .await;
+        }
         let token = links::order_token(&state.config.jwt_secret, &r.number);
         Ok(json!({ "order": r, "access_token": token }))
     })

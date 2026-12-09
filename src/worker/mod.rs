@@ -79,6 +79,10 @@ pub fn registry(
                 storage.clone(),
             ),
         ))
+        // Analytics: the paid / placed / requested conversion of a measured checkout.
+        .register(Arc::new(
+            crate::services::analytics::conversions::ConversionHandler::new(cache.clone()),
+        ))
         // Stored provider events are parsed the Stripe way (the fake provider sends the same).
         .register(Arc::new(
             crate::services::shop::webhooks::WebhookHandler::new(

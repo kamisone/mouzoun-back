@@ -35,6 +35,9 @@ use axum::http::StatusCode;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CheckoutInput {
+    /// The browser's measurement context (services::analytics::conversions), when measured.
+    #[serde(default)]
+    pub analytics: Option<crate::services::analytics::conversions::FunnelBody>,
     pub payment_method: ShopPaymentMethod,
     pub email: String,
     pub phone: Option<String>,

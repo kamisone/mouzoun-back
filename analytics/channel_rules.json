@@ -1,0 +1,200 @@
+[
+  {
+    "match": "maps.google.*",
+    "channel": "maps"
+  },
+  {
+    "match": "google.*",
+    "path": "/maps",
+    "channel": "maps"
+  },
+  {
+    "match": "maps.app.goo.gl",
+    "channel": "maps"
+  },
+  {
+    "match": "maps.apple.com",
+    "channel": "maps"
+  },
+  {
+    "match": "waze.com",
+    "channel": "maps"
+  },
+  {
+    "match": "google.*",
+    "path": "/travel",
+    "channel": "ota"
+  },
+  {
+    "match": "tripadvisor.*",
+    "channel": "ota"
+  },
+  {
+    "match": "booking.com",
+    "channel": "ota"
+  },
+  {
+    "match": "airbnb.*",
+    "channel": "ota"
+  },
+  {
+    "match": "getyourguide.*",
+    "channel": "ota"
+  },
+  {
+    "match": "viator.com",
+    "channel": "ota"
+  },
+  {
+    "match": "expedia.*",
+    "channel": "ota"
+  },
+  {
+    "match": "hostelworld.com",
+    "channel": "ota"
+  },
+  {
+    "match": "lonelyplanet.*",
+    "channel": "ota"
+  },
+  {
+    "match": "routard.com",
+    "channel": "ota"
+  },
+  {
+    "match": "petitfute.*",
+    "channel": "ota"
+  },
+  {
+    "match": "mail.google.com",
+    "channel": "email"
+  },
+  {
+    "match": "outlook.live.com",
+    "channel": "email"
+  },
+  {
+    "match": "outlook.office.com",
+    "channel": "email"
+  },
+  {
+    "match": "outlook.office365.com",
+    "channel": "email"
+  },
+  {
+    "match": "mail.yahoo.com",
+    "channel": "email"
+  },
+  {
+    "match": "webmail.*",
+    "channel": "email"
+  },
+  {
+    "match": "facebook.com",
+    "channel": "social"
+  },
+  {
+    "match": "fb.com",
+    "channel": "social"
+  },
+  {
+    "match": "instagram.com",
+    "channel": "social"
+  },
+  {
+    "match": "tiktok.com",
+    "channel": "social"
+  },
+  {
+    "match": "youtube.com",
+    "channel": "social"
+  },
+  {
+    "match": "youtu.be",
+    "channel": "social"
+  },
+  {
+    "match": "pinterest.*",
+    "channel": "social"
+  },
+  {
+    "match": "x.com",
+    "channel": "social"
+  },
+  {
+    "match": "t.co",
+    "channel": "social"
+  },
+  {
+    "match": "twitter.com",
+    "channel": "social"
+  },
+  {
+    "match": "linkedin.com",
+    "channel": "social"
+  },
+  {
+    "match": "lnkd.in",
+    "channel": "social"
+  },
+  {
+    "match": "reddit.com",
+    "channel": "social"
+  },
+  {
+    "match": "threads.net",
+    "channel": "social"
+  },
+  {
+    "match": "snapchat.com",
+    "channel": "social"
+  },
+  {
+    "match": "whatsapp.com",
+    "channel": "social"
+  },
+  {
+    "match": "google.*",
+    "channel": "organic_search"
+  },
+  {
+    "match": "bing.com",
+    "channel": "organic_search"
+  },
+  {
+    "match": "duckduckgo.com",
+    "channel": "organic_search"
+  },
+  {
+    "match": "yandex.*",
+    "channel": "organic_search"
+  },
+  {
+    "match": "ecosia.org",
+    "channel": "organic_search"
+  },
+  {
+    "match": "qwant.com",
+    "channel": "organic_search"
+  },
+  {
+    "match": "search.yahoo.com",
+    "channel": "organic_search"
+  },
+  {
+    "match": "search.brave.com",
+    "channel": "organic_search"
+  },
+  {
+    "match": "startpage.com",
+    "channel": "organic_search"
+  },
+  {
+    "match": "baidu.com",
+    "channel": "organic_search"
+  },
+  {
+    "match": "naver.com",
+    "channel": "organic_search"
+  }
+]

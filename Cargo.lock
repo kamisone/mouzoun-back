@@ -2185,6 +2185,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ipnetwork"
+version = "0.21.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf370abdafd54d13e54a620e8c3e1145f28e46cc9d704bc6d94414559df41763"
+
+[[package]]
+name = "isbot"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f98d665d8689fd01bd1572c10fd58cf38a811f56c2d00b5ec5c0c50dc1eee956"
+dependencies = [
+ "regex",
+]
+
+[[package]]
 name = "itertools"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2593,6 +2608,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
+name = "maxminddb"
+version = "0.33.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "317d6b918ba3893345af072f52cb56bcfcb532a9d0ebcf861ab3c25b37a316ac"
+dependencies = [
+ "ipnetwork 0.21.1",
+ "memchr",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "maybe-rayon"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2709,18 +2736,21 @@ dependencies = [
  "bytes",
  "chrono",
  "dotenvy",
+ "flate2",
  "google-cloud-auth",
  "google-cloud-gax",
  "google-cloud-storage",
  "google-cloud-wkt",
  "http-body-util",
  "image",
- "ipnetwork",
+ "ipnetwork 0.20.0",
+ "isbot",
  "jiff",
  "jsonschema",
  "jsonwebtoken 9.3.1",
  "kamadak-exif",
  "lettre",
+ "maxminddb",
  "minijinja",
  "mouzoun-api",
  "percent-encoding",
@@ -2729,6 +2759,7 @@ dependencies = [
  "rand 0.9.5",
  "ravif",
  "redis",
+ "regex",
  "reqwest",
  "resvg",
  "rgb",
@@ -4395,7 +4426,7 @@ dependencies = [
  "hashbrown 0.15.5",
  "hashlink",
  "indexmap 2.14.2",
- "ipnetwork",
+ "ipnetwork 0.20.0",
  "log",
  "memchr",
  "once_cell",
@@ -4519,7 +4550,7 @@ dependencies = [
  "hkdf",
  "hmac 0.12.1",
  "home",
- "ipnetwork",
+ "ipnetwork 0.20.0",
  "itoa",
  "log",
  "md-5",

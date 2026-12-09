@@ -132,6 +132,8 @@ pub const KNOWN_TOKENS: &[&str] = &[
     "shipping.rates",
     "shipping.customs",
     "cookies.table",
+    "analytics.privacy",
+    "analytics.cookies",
     "reviews.delay_hours",
     "reviews.reminder_days",
     "reviews.link_days",
@@ -237,6 +239,8 @@ pub enum Category {
     Preferences,
     /// Audience measurement: only after consent.
     Analytics,
+    /// Advertising (Google Ads conversion): only after marketing consent.
+    Marketing,
 }
 
 impl Category {
@@ -245,6 +249,7 @@ impl Category {
             Self::Necessary => "necessary",
             Self::Preferences => "preferences",
             Self::Analytics => "analytics",
+            Self::Marketing => "marketing",
         }
     }
 }
@@ -403,6 +408,50 @@ pub const COOKIES: &[CookieDecl] = &[
         ("6 mois", "6 months", "6 أشهر")
     ),
     c!(
+        "mz_consent",
+        Cookie,
+        Necessary,
+        (
+            "Votre choix en matière de cookies, relu par notre serveur pour respecter la mesure d'audience que vous avez acceptée ou refusée",
+            "Your cookie choice, read by our server so the audience measurement follows what you accepted or refused",
+            "اختيارك بشأن ملفات تعريف الارتباط، يقرؤه خادمنا لاحترام قياس الجمهور الذي قبلته أو رفضته"
+        ),
+        ("6 mois", "6 months", "6 أشهر")
+    ),
+    c!(
+        "mz_vid",
+        Cookie,
+        Analytics,
+        (
+            "Mesure d'audience : identifiant aléatoire de ce navigateur, pour reconnaître une nouvelle visite (jamais prolongé)",
+            "Audience measurement: random id of this browser, to recognise a returning visit (never extended)",
+            "قياس الجمهور: معرّف عشوائي لهذا المتصفح للتعرف على الزيارة المتكررة (لا يُمدَّد أبداً)"
+        ),
+        ("13 mois", "13 months", "13 شهراً")
+    ),
+    c!(
+        "mz_sid",
+        Session,
+        Analytics,
+        (
+            "Mesure d'audience : identifiant aléatoire de la visite en cours",
+            "Audience measurement: random id of the current visit",
+            "قياس الجمهور: معرّف عشوائي للزيارة الحالية"
+        ),
+        SESSION
+    ),
+    c!(
+        "mz_noanalytics",
+        Cookie,
+        Necessary,
+        (
+            "Exclut ce navigateur des statistiques (équipe de Mouzoun)",
+            "Leaves this browser out of the statistics (Mouzoun staff)",
+            "يستثني هذا المتصفح من الإحصاءات (فريق موزون)"
+        ),
+        ("13 mois", "13 months", "13 شهراً")
+    ),
+    c!(
         "mz-color-mode",
         Local,
         Preferences,
@@ -548,18 +597,75 @@ pub const COOKIES: &[CookieDecl] = &[
 ];
 
 /// The categories the consent banner knows (anything else is undeclared).
-pub const COOKIE_CATEGORIES: [Category; 3] = [
+pub const COOKIE_CATEGORIES: [Category; 4] = [
     Category::Necessary,
     Category::Preferences,
     Category::Analytics,
+    Category::Marketing,
+];
+
+/// The optional Google tags (settings `analytics.ga4_measurement_id`,
+/// `analytics.google_ads_conversion`): their cookies are listed only while the tag is set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tag {
+    Ga4,
+    Ads,
+}
+
+pub const TAG_COOKIES: &[(Tag, CookieDecl)] = &[
+    (
+        Tag::Ga4,
+        c!(
+            "_ga",
+            Cookie,
+            Analytics,
+            (
+                "Google Analytics (Google) : distingue les visiteurs, déposé seulement après votre accord",
+                "Google Analytics (Google): tells visitors apart, set only after your consent",
+                "Google Analytics (غوغل): يميّز الزوار، لا يوضع إلا بعد موافقتك"
+            ),
+            ("13 mois", "13 months", "13 شهراً")
+        ),
+    ),
+    (
+        Tag::Ga4,
+        c!(
+            "_ga_*",
+            Cookie,
+            Analytics,
+            (
+                "Google Analytics (Google) : état de la visite, déposé seulement après votre accord",
+                "Google Analytics (Google): state of the visit, set only after your consent",
+                "Google Analytics (غوغل): حالة الزيارة، لا يوضع إلا بعد موافقتك"
+            ),
+            ("13 mois", "13 months", "13 شهراً")
+        ),
+    ),
+    (
+        Tag::Ads,
+        c!(
+            "_gcl_*",
+            Cookie,
+            Marketing,
+            (
+                "Google Ads (Google) : mesure des conversions, déposé seulement après votre accord pour la publicité",
+                "Google Ads (Google): conversion measurement, set only after your advertising consent",
+                "Google Ads (غوغل): قياس التحويلات، لا يوضع إلا بعد موافقتك على الإعلانات"
+            ),
+            ("90 jours", "90 days", "90 يوماً")
+        ),
+    ),
 ];
 
 /// Is `key` declared (exactly or by a `*` prefix)?
 pub fn cookie_declared(key: &str) -> Option<&'static CookieDecl> {
-    COOKIES.iter().find(|c| match c.name.strip_suffix('*') {
-        Some(prefix) => key.starts_with(prefix),
-        None => c.name == key,
-    })
+    COOKIES
+        .iter()
+        .chain(TAG_COOKIES.iter().map(|(_, c)| c))
+        .find(|c| match c.name.strip_suffix('*') {
+            Some(prefix) => key.starts_with(prefix),
+            None => c.name == key,
+        })
 }
 
 fn pick<'a>(t: (&'a str, &'a str, &'a str), locale: &str) -> &'a str {
@@ -570,7 +676,7 @@ fn pick<'a>(t: (&'a str, &'a str, &'a str), locale: &str) -> &'a str {
     }
 }
 
-fn cookies_table(locale: &str) -> String {
+fn cookies_table(locale: &str, tags: &[Tag]) -> String {
     let head = pick(
         (
             "Nom|Type|Finalité|Catégorie|Durée",
@@ -608,13 +714,25 @@ fn cookies_table(locale: &str) -> String {
             ),
             locale,
         ),
+        Category::Marketing => pick(
+            (
+                "Publicité (avec consentement)",
+                "Advertising (with consent)",
+                "الإعلانات (بموافقة)",
+            ),
+            locale,
+        ),
     };
     let mut h = String::from("<table><thead><tr>");
     for col in head.split('|') {
         h.push_str(&format!("<th>{}</th>", esc(col)));
     }
     h.push_str("</tr></thead><tbody>");
-    for c in COOKIES {
+    let tagged = TAG_COOKIES
+        .iter()
+        .filter(|(t, _)| tags.contains(t))
+        .map(|(_, c)| c);
+    for c in COOKIES.iter().chain(tagged) {
         h.push_str(&format!(
             "<tr><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
             esc(c.name),
@@ -748,6 +866,10 @@ pub async fn values(
             "bookings.legal_entity",
             "privacy.data_retention",
             "legal.cndp_receipt",
+            "analytics.raw_retention_months",
+            "analytics.aggregate_retention_months",
+            "analytics.ga4_measurement_id",
+            "analytics.google_ads_conversion",
         ]
         .map(String::from)[..]
     )
@@ -850,10 +972,205 @@ pub async fn values(
     let (rates, customs) = shipping_blocks(conn, locale).await?;
     v.insert("shipping.rates".into(), rates);
     v.insert("shipping.customs".into(), customs);
-    v.insert("cookies.table".into(), cookies_table(locale));
+    let set = |k: &str| {
+        settings
+            .get(k)
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+    };
+    let mut tags = vec![];
+    if set("analytics.ga4_measurement_id") {
+        tags.push(Tag::Ga4);
+    }
+    if set("analytics.google_ads_conversion") {
+        tags.push(Tag::Ads);
+    }
+    v.insert("cookies.table".into(), cookies_table(locale, &tags));
+    let months = |k: &str, default: i64| num(k).unwrap_or(default);
+    v.insert(
+        "analytics.privacy".into(),
+        analytics_privacy_html(
+            locale,
+            months("analytics.raw_retention_months", 13),
+            months("analytics.aggregate_retention_months", 25),
+            &tags,
+        ),
+    );
+    v.insert(
+        "analytics.cookies".into(),
+        analytics_cookies_html(locale, &tags),
+    );
     // The reviews policy page ("Comment nous recueillons les avis") reads the review settings.
     v.extend(crate::services::reviews::policy::token_values(conn, locale).await?);
     Ok(v)
+}
+
+/// The audience measurement in the privacy policy (`{{analytics.privacy}}`): purpose, legal
+/// bases (consent for the full measurement, legitimate interest under the CNIL exemption for the
+/// anonymous one), data, retention, recipients (Google only when a tag is set), rights.
+pub fn analytics_privacy_html(locale: &str, raw: i64, aggregate: i64, tags: &[Tag]) -> String {
+    let colon = if locale == "fr" { "\u{a0}:" } else { ":" };
+    let li = |label: (&str, &str, &str), text: String| {
+        format!(
+            "<li><strong>{}</strong>{colon} {}</li>",
+            esc(pick(label, locale)),
+            esc(&text)
+        )
+    };
+    let mut h = format!(
+        "<h3>{}</h3><ul>",
+        esc(pick(
+            ("Mesure d'audience", "Audience measurement", "قياس الجمهور"),
+            locale
+        ))
+    );
+    h.push_str(&li(
+        ("Finalité", "Purpose", "الغرض"),
+        pick(
+            (
+                "savoir comment le site est utilisé (pages vues, étapes de la réservation et de la commande, erreurs rencontrées, provenance des visites) pour l'améliorer. Ces statistiques servent à Mouzoun seulement.",
+                "understand how the site is used (pages viewed, booking and order steps, errors met, where visits come from) in order to improve it. These statistics are for Mouzoun only.",
+                "معرفة كيفية استخدام الموقع (الصفحات المعروضة، مراحل الحجز والطلب، الأخطاء، مصدر الزيارات) لتحسينه. هذه الإحصاءات لموزون فقط.",
+            ),
+            locale,
+        )
+        .to_string(),
+    ));
+    h.push_str(&li(
+        ("Mesure anonyme", "Anonymous measurement", "القياس المجهول"),
+        pick(
+            (
+                "sans votre accord, sur la base de notre intérêt légitime et dans les conditions d'exemption de la CNIL. Rien n'est déposé sur votre appareil. Notre serveur reconnaît une visite le temps d'une journée au plus, avec une empreinte calculée à partir de l'adresse IP tronquée et du navigateur, jamais enregistrée, et dont la clé est détruite chaque nuit. Vous pouvez la désactiver avec le lien « Gérer les cookies ».",
+                "without your consent, on the basis of our legitimate interest and under the CNIL exemption conditions. Nothing is stored on your device. Our server recognises a visit for one day at most, with a fingerprint computed from the shortened IP address and the browser, never stored, whose key is destroyed every night. You can switch it off with the \"Manage cookies\" link.",
+                "دون موافقتك، على أساس مصلحتنا المشروعة وضمن شروط الإعفاء لدى اللجنة الوطنية للمعلوميات والحريات الفرنسية. لا يوضع أي شيء على جهازك. يتعرف خادمنا على الزيارة ليوم واحد على الأكثر ببصمة محسوبة من عنوان IP المختصر والمتصفح، لا تُسجَّل أبداً، ويُتلف مفتاحها كل ليلة. يمكنك إيقافه عبر رابط «إدارة ملفات تعريف الارتباط».",
+            ),
+            locale,
+        )
+        .to_string(),
+    ));
+    h.push_str(&li(
+        ("Mesure complète", "Full measurement", "القياس الكامل"),
+        pick(
+            (
+                "avec votre accord seulement. Un identifiant aléatoire (cookie mz_vid) reconnaît une nouvelle visite du même navigateur et la provenance d'une réservation. Vous pouvez retirer votre accord à tout moment, aussi simplement que vous l'avez donné.",
+                "only with your consent. A random id (cookie mz_vid) recognises a later visit from the same browser and where a booking came from. You can withdraw your consent at any time, as easily as you gave it.",
+                "بموافقتك فقط. معرّف عشوائي (ملف mz_vid) يتعرف على الزيارة اللاحقة من المتصفح نفسه وعلى مصدر الحجز. يمكنك سحب موافقتك في أي وقت بالسهولة نفسها.",
+            ),
+            locale,
+        )
+        .to_string(),
+    ));
+    h.push_str(&li(
+        ("Données", "Data", "البيانات"),
+        pick(
+            (
+                "page visitée (sans paramètre personnel), produit consulté, étape, code d'erreur, langue, type d'appareil, navigateur, pays, site d'origine et campagne. Ni adresse IP, ni nom, ni courriel, ni numéro de réservation. Les statistiques ne sont jamais reliées à votre réservation, à votre commande ou à votre compte.",
+                "page visited (without personal parameters), product viewed, step, error code, language, device type, browser, country, referring site and campaign. No IP address, name, email or booking number. The statistics are never linked to your booking, order or account.",
+                "الصفحة المزارة (دون معطيات شخصية)، المنتج المعروض، المرحلة، رمز الخطأ، اللغة، نوع الجهاز، المتصفح، البلد، الموقع المُحيل والحملة. لا عنوان IP ولا اسم ولا بريد إلكتروني ولا رقم حجز. لا تُربط الإحصاءات أبداً بحجزك أو طلبك أو حسابك.",
+            ),
+            locale,
+        )
+        .to_string(),
+    ));
+    h.push_str(&li(
+        ("Conservation", "Retention", "مدة الاحتفاظ"),
+        match locale {
+            "fr" => format!(
+                "{raw} mois pour les événements, {aggregate} mois pour les statistiques agrégées."
+            ),
+            "ar" => format!("{raw} شهراً للأحداث، و{aggregate} شهراً للإحصاءات المجمّعة."),
+            _ => format!(
+                "{raw} months for the events, {aggregate} months for the aggregated statistics."
+            ),
+        },
+    ));
+    let mut recipients = pick(
+        (
+            "Mouzoun seulement : ces données ne sont ni vendues, ni partagées, ni transférées à un tiers.",
+            "Mouzoun only: this data is not sold, shared or transferred to anyone.",
+            "موزون فقط: لا تُباع هذه البيانات ولا تُشارك ولا تُنقل إلى أي طرف.",
+        ),
+        locale,
+    )
+    .to_string();
+    if tags.contains(&Tag::Ga4) {
+        recipients = pick(
+            (
+                "Mouzoun, et Google Analytics (Google Ireland Ltd et Google LLC, États-Unis) avec votre accord seulement. Ce transfert hors de l'Union européenne est encadré par le cadre de protection des données UE–États-Unis.",
+                "Mouzoun, and Google Analytics (Google Ireland Ltd and Google LLC, United States) only with your consent. This transfer outside the European Union is covered by the EU-US Data Privacy Framework.",
+                "موزون، و Google Analytics (Google Ireland Ltd و Google LLC، الولايات المتحدة) بموافقتك فقط. يخضع هذا النقل خارج الاتحاد الأوروبي لإطار حماية البيانات بين الاتحاد الأوروبي والولايات المتحدة.",
+            ),
+            locale,
+        )
+        .to_string();
+    }
+    h.push_str(&li(("Destinataires", "Recipients", "المتلقون"), recipients));
+    if tags.contains(&Tag::Ads) {
+        h.push_str(&li(
+            ("Publicité", "Advertising", "الإعلانات"),
+            pick(
+                (
+                    "avec votre accord pour la publicité seulement, Google Ads est informé qu'une réservation a suivi un clic sur l'une de nos annonces (montant, sans votre nom ni numéro de réservation).",
+                    "only with your advertising consent, Google Ads is told that a booking followed a click on one of our ads (amount, without your name or booking number).",
+                    "بموافقتك على الإعلانات فقط، يُبلَّغ Google Ads بأن حجزاً تلا نقرة على أحد إعلاناتنا (المبلغ، دون اسمك أو رقم الحجز).",
+                ),
+                locale,
+            )
+            .to_string(),
+        ));
+    }
+    h.push_str(&li(
+        ("Vos droits", "Your rights", "حقوقك"),
+        pick(
+            (
+                "ceux de la section « Vos droits » ci-dessous. Les statistiques anonymes ne permettent pas de vous retrouver ; vous pouvez toujours vous y opposer avec « Gérer les cookies ».",
+                "those of the \"Your rights\" section below. The anonymous statistics cannot be traced back to you; you can always object with \"Manage cookies\".",
+                "الواردة في قسم «حقوقك» أدناه. لا تسمح الإحصاءات المجهولة بالتعرف عليك؛ ويمكنك دائماً الاعتراض عبر «إدارة ملفات تعريف الارتباط».",
+            ),
+            locale,
+        )
+        .to_string(),
+    ));
+    h.push_str("</ul>");
+    h
+}
+
+/// The audience measurement in the cookie policy (`{{analytics.cookies}}`): the anonymous
+/// measurement sets nothing on the device and can be switched off; the Google tags when set.
+pub fn analytics_cookies_html(locale: &str, tags: &[Tag]) -> String {
+    let p = |t: (&str, &str, &str)| format!("<p>{}</p>", esc(pick(t, locale)));
+    let mut h = format!(
+        "<h3>{}</h3>",
+        esc(pick(
+            ("Mesure d'audience", "Audience measurement", "قياس الجمهور"),
+            locale
+        ))
+    );
+    h.push_str(&p((
+        "Sans votre accord, nous comptons les visites de façon anonyme, sans rien déposer sur votre appareil (ni cookie, ni stockage local) : ces statistiques servent à Mouzoun seulement et ne permettent pas de vous suivre d'un site à l'autre. Vous pouvez désactiver cette mesure anonyme avec le lien « Gérer les cookies » (« Mesure d'audience anonyme »).",
+        "Without your consent, we count visits anonymously, without storing anything on your device (no cookie, no local storage): these statistics are for Mouzoun only and cannot follow you from one site to another. You can switch this anonymous measurement off with the \"Manage cookies\" link (\"Anonymous audience measurement\").",
+        "دون موافقتك، نحصي الزيارات بشكل مجهول دون وضع أي شيء على جهازك (لا ملفات تعريف ارتباط ولا تخزين محلي): هذه الإحصاءات لموزون فقط ولا تسمح بتتبعك من موقع إلى آخر. يمكنك إيقاف هذا القياس المجهول عبر رابط «إدارة ملفات تعريف الارتباط».",
+    )));
+    h.push_str(&p((
+        "Avec votre accord, la mesure complète utilise le cookie mz_vid et l'identifiant de visite mz_sid décrits dans le tableau.",
+        "With your consent, the full measurement uses the mz_vid cookie and the mz_sid visit id described in the table.",
+        "بموافقتك، يستخدم القياس الكامل ملف mz_vid ومعرّف الزيارة mz_sid الموضحين في الجدول.",
+    )));
+    if tags.contains(&Tag::Ga4) {
+        h.push_str(&p((
+            "Google Analytics n'est chargé qu'après votre accord pour la mesure d'audience ; il envoie alors les mêmes statistiques à Google (États-Unis).",
+            "Google Analytics is loaded only after you accept the audience measurement; it then sends the same statistics to Google (United States).",
+            "لا يُحمَّل Google Analytics إلا بعد موافقتك على قياس الجمهور؛ ويرسل حينها الإحصاءات نفسها إلى غوغل (الولايات المتحدة).",
+        )));
+    }
+    if tags.contains(&Tag::Ads) {
+        h.push_str(&p((
+            "Google Ads n'est informé d'une réservation qu'avec votre accord pour la publicité.",
+            "Google Ads is told about a booking only with your advertising consent.",
+            "لا يُبلَّغ Google Ads بالحجز إلا بموافقتك على الإعلانات.",
+        )));
+    }
+    h
 }
 
 /// The exemptions of article L221-28 that apply to products on sale, with the products
@@ -1182,7 +1499,12 @@ mod tests {
 
     #[test]
     fn the_cookie_table_lists_every_declared_entry() {
-        let t = cookies_table("fr");
+        let t = cookies_table("fr", &[]);
+        assert!(!t.contains("_ga"));
+        let all = cookies_table("fr", &[Tag::Ga4, Tag::Ads]);
+        for (_, c) in TAG_COOKIES {
+            assert!(all.contains(c.name), "{}", c.name);
+        }
         for c in COOKIES {
             assert!(t.contains(c.name), "{}", c.name);
             assert!(COOKIE_CATEGORIES.contains(&c.category));
@@ -1219,6 +1541,21 @@ mod tests {
     }
 
     #[test]
+    fn the_analytics_texts_follow_the_google_settings() {
+        for l in ["fr", "en", "ar"] {
+            let plain = analytics_privacy_html(l, 13, 25, &[]);
+            assert!(plain.contains("13") && plain.contains("25"));
+            assert!(!plain.contains("Google"), "{l}");
+            assert!(!analytics_cookies_html(l, &[]).contains("Google"));
+            let tagged = analytics_privacy_html(l, 13, 25, &[Tag::Ga4, Tag::Ads]);
+            assert!(tagged.contains("Google Analytics") && tagged.contains("Google Ads"));
+            assert!(analytics_cookies_html(l, &[Tag::Ga4]).contains("Google Analytics"));
+        }
+        assert!(cookie_declared("_gcl_aw").is_some());
+        assert!(cookie_declared("_ga_ABC123").is_some());
+    }
+
+    #[test]
     fn an_undeclared_cookie_fails_the_check() {
         assert!(cookie_declared("mz-tracking-id").is_none());
         assert!(cookie_declared("mz-purchase-MZ123").is_some());
@@ -1240,6 +1577,7 @@ mod tests {
                         continue;
                     };
                     let storage = src.contains("useCookie")
+                        || src.contains("document.cookie")
                         || src.contains("localStorage")
                         || src.contains("sessionStorage")
                         || src.contains("useLocalStorage")
@@ -1249,14 +1587,17 @@ mod tests {
                         continue;
                     }
                     let mut rest = src.as_str();
-                    while let Some(i) = rest.find("'mz-") {
+                    while let Some(i) = [rest.find("'mz-"), rest.find("'mz_")]
+                        .into_iter()
+                        .flatten()
+                        .min()
+                    {
                         let after = &rest[i + 1..];
                         let end = after.find('\'').unwrap_or(after.len());
                         let key = &after[..end];
-                        if key
-                            .chars()
-                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-                        {
+                        if key.chars().all(|c| {
+                            c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_'
+                        }) {
                             out.push(key.to_string());
                         }
                         rest = &after[end.min(after.len())..];

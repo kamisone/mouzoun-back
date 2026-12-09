@@ -32,6 +32,8 @@ pub struct AppState {
     pub clock: Clock,
     /// Machine translation of admin content ("Générer" buttons).
     pub translator: crate::services::translate::Translator,
+    /// First-party audience measurement (country database, hash pepper, cached settings).
+    pub analytics: crate::services::analytics::Analytics,
 }
 
 impl AppState {
@@ -48,7 +50,9 @@ impl AppState {
         let shop_payments = ShopPayments::from_config(&config, http.clone());
         let translator =
             crate::services::translate::Translator::new(http.clone(), config.translate.clone());
+        let analytics = crate::services::analytics::Analytics::new(&config);
         Self {
+            analytics,
             config,
             db,
             cache,

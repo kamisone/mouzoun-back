@@ -22,6 +22,11 @@
 //! cargo run --bin mouzoun-cli -- media move-private [--dry-run]
 //!     moves private files (private media, invoice PDFs) from the public bucket to
 //!     GCS_PRIVATE_BUCKET_NAME.
+//! cargo run --bin mouzoun-cli -- analytics refresh [--conversions-now]
+//!     Statistiques now instead of at the next job: writes the queued events, rebuilds today's
+//!     (and before 03:00 yesterday's) figures, and empties the reports cache.
+//!     `--conversions-now` also records the pending purchases without their 60 s delay
+//!     (full-stack tests); refused in production.
 //! ```
 
 use anyhow::{Context, bail};
@@ -45,7 +50,8 @@ const USAGE: &str = "usage: mouzoun-cli legal-pages install [--force] [--as <sta
        mouzoun-cli reviews run-requests [--at <RFC 3339 time>]
        mouzoun-cli shipping seed-placeholders
        mouzoun-cli media regenerate [--below-spec N] [--id <uuid>] [--dry-run]
-       mouzoun-cli media move-private [--dry-run]";
+       mouzoun-cli media move-private [--dry-run]
+       mouzoun-cli analytics refresh [--conversions-now]";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -170,6 +176,58 @@ async fn main() -> anyhow::Result<()> {
             );
             Ok(())
         }
+        ("analytics", "refresh") => {
+            use mouzoun_api::{
+                infra::cache::Cache,
+                services::analytics::{conversions, ingest, rollup},
+            };
+            let redis = std::env::var("REDIS_URL").context("missing REDIS_URL")?;
+            let cache = Cache::connect(&redis, "mouzoun").await?;
+            let now = chrono::Utc::now();
+            if flag(&args, "--conversions-now") {
+                if std::env::var("APP_ENV").as_deref() == Ok("production") {
+                    bail!("--conversions-now is refused with APP_ENV=production");
+                }
+                let n =
+                    conversions::run_due(&pool, &cache, now + chrono::Duration::minutes(5)).await?;
+                println!("conversions recorded: {n}");
+            }
+            let written = ingest::drain(&pool, &cache).await?;
+            for day in rollup::live_days(now) {
+                let report = rollup::run_day(&pool, day).await?;
+                println!("{day}: {report:?}");
+            }
+            rollup::mark_done(&cache, now).await;
+            let cleared = clear_reports(&cache).await?;
+            println!("events written: {written}; cached reports cleared: {cleared}");
+            Ok(())
+        }
         _ => bail!("{USAGE}"),
+    }
+}
+
+/// Empties the Statistiques reports cache (`analytics:report:*`).
+async fn clear_reports(cache: &mouzoun_api::infra::cache::Cache) -> anyhow::Result<usize> {
+    let mut conn = cache.connection();
+    let pattern = cache.key("analytics:report:*");
+    let mut cursor: u64 = 0;
+    let mut n = 0;
+    loop {
+        let (next, keys): (u64, Vec<String>) = redis::cmd("SCAN")
+            .arg(cursor)
+            .arg("MATCH")
+            .arg(&pattern)
+            .arg("COUNT")
+            .arg(200)
+            .query_async(&mut conn)
+            .await?;
+        if !keys.is_empty() {
+            n += keys.len();
+            let _: () = redis::cmd("DEL").arg(&keys).query_async(&mut conn).await?;
+        }
+        if next == 0 {
+            return Ok(n);
+        }
+        cursor = next;
     }
 }

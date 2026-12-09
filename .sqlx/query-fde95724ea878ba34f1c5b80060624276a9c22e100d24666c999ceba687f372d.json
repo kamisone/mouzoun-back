@@ -302,51 +302,56 @@
       },
       {
         "ordinal": 56,
+        "name": "attribution",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 57,
         "name": "currency_code!",
         "type_info": "Text"
       },
       {
-        "ordinal": 57,
+        "ordinal": 58,
         "name": "email_text!",
         "type_info": "Text"
       },
       {
-        "ordinal": 58,
+        "ordinal": 59,
         "name": "first_name",
         "type_info": "Text"
       },
       {
-        "ordinal": 59,
+        "ordinal": 60,
         "name": "last_name",
         "type_info": "Text"
       },
       {
-        "ordinal": 60,
+        "ordinal": 61,
         "name": "customer_email",
         "type_info": "Text"
       },
       {
-        "ordinal": 61,
+        "ordinal": 62,
         "name": "customer_phone",
         "type_info": "Text"
       },
       {
-        "ordinal": 62,
+        "ordinal": 63,
         "name": "user_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 63,
+        "ordinal": 64,
         "name": "customer_orders!",
         "type_info": "Int8"
       },
       {
-        "ordinal": 64,
+        "ordinal": 65,
         "name": "booking_reference?",
         "type_info": "Text"
       },
       {
-        "ordinal": 65,
+        "ordinal": 66,
         "name": "confirmed_by_name?",
         "type_info": "Text"
       }
@@ -412,6 +417,7 @@
       true,
       false,
       false,
+      true,
       true,
       null,
       null,

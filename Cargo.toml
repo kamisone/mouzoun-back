@@ -29,7 +29,7 @@ minijinja = { version = "2", features = ["loader"] }
 rand = "0.9"
 # WebAuthn ES256 signatures (already in the tree through jsonwebtoken).
 ring = "0.17"
-redis = { version = "0.32", features = ["tokio-comp", "connection-manager"] }
+redis = { version = "0.32", features = ["tokio-comp", "connection-manager", "streams"] }
 # Payment providers and Turnstile (already in the tree through the Google SDK).
 reqwest = { version = "0.13", default-features = false, features = ["json", "form", "rustls"] }
 rust_decimal = { version = "1.43.0", features = ["serde-str"] }
@@ -64,6 +64,10 @@ resvg = { version = "0.45", default-features = false }
 ravif = { version = "0.13", default-features = false, features = ["threading"] }
 roxmltree = "0.20"
 tempfile = "3.27.0"
+isbot = "0.1"
+maxminddb = "0.33"
+regex = "1"
+flate2 = "1"
 
 # Development builds: file and line numbers in backtraces, no full debug info (several times
 # smaller binaries). Third-party libraries carry no debug info at all.

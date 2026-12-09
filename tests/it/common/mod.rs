@@ -100,6 +100,7 @@ pub fn test_config() -> Config {
             enabled: true,
             api_base: "http://127.0.0.1:9".into(),
         },
+        analytics: mouzoun_api::config::AnalyticsConfig::default(),
         internal_api_token: Some(INTERNAL_TOKEN.into()),
     }
 }

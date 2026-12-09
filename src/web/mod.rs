@@ -54,6 +54,7 @@ pub fn router(state: AppState) -> Router {
         .merge(modules::i18n::admin_routes())
         .merge(modules::emails::admin_routes())
         .merge(modules::reviews::admin_routes())
+        .merge(modules::analytics::admin_routes())
         .merge(auth::mfa::admin_routes())
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -77,6 +78,7 @@ pub fn router(state: AppState) -> Router {
 
     let api_v1 = Router::new()
         .nest("/auth", auth::routes())
+        .merge(modules::analytics::public_routes())
         .merge(public)
         .nest("/admin", admin);
 

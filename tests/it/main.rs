@@ -5,6 +5,8 @@
 mod common;
 
 mod accounts;
+mod analytics;
+mod analytics_reports;
 mod auth;
 mod booking_accommodation;
 mod booking_activity;

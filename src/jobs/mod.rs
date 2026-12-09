@@ -198,6 +198,114 @@ pub fn spawn_all(state: &AppState, shutdown: CancellationToken) -> Vec<JoinHandl
                 }
             },
         ),
+        // Analytics: the Level A salt rotation (checked every minute, acts at Casablanca
+        // midnight), then partitions, retention and the country database (daily).
+        every(
+            "analytics salt",
+            Duration::from_secs(60),
+            shutdown.clone(),
+            {
+                let cache = state.cache.clone();
+                move || {
+                    let cache = cache.clone();
+                    async move {
+                        crate::services::analytics::maintenance::rotate_salt(
+                            &cache,
+                            chrono::Utc::now(),
+                        )
+                        .await
+                        .map(|_| ())
+                    }
+                }
+            },
+        ),
+        // Analytics: the roll-ups of today (and yesterday until 03:00), every 5 minutes.
+        every(
+            "analytics roll-up",
+            Duration::from_secs(5 * 60),
+            shutdown.clone(),
+            {
+                let (db, cache) = (state.db.clone(), state.cache.clone());
+                move || {
+                    let (db, cache) = (db.clone(), cache.clone());
+                    async move {
+                        crate::services::analytics::rollup::live(&db, &cache, chrono::Utc::now())
+                            .await
+                    }
+                }
+            },
+        ),
+        // Analytics: partitions, retention and the country database at start-up, then the
+        // nightly pass (checked every minute, runs once after 03:00 Casablanca).
+        tokio::spawn({
+            let (db, http, analytics) = (
+                state.db.clone(),
+                state.http.clone(),
+                state.analytics.clone(),
+            );
+            async move {
+                if let Err(e) =
+                    crate::services::analytics::maintenance::startup(&analytics, &db, &http).await
+                {
+                    tracing::warn!(error = ?e, "analytics maintenance failed");
+                }
+            }
+        }),
+        every(
+            "analytics nightly",
+            Duration::from_secs(60),
+            shutdown.clone(),
+            {
+                let (db, cache, http, analytics) = (
+                    state.db.clone(),
+                    state.cache.clone(),
+                    state.http.clone(),
+                    state.analytics.clone(),
+                );
+                move || {
+                    let (db, cache, http, analytics) =
+                        (db.clone(), cache.clone(), http.clone(), analytics.clone());
+                    async move {
+                        crate::services::analytics::maintenance::nightly(
+                            &analytics,
+                            &db,
+                            &cache,
+                            &http,
+                            chrono::Utc::now(),
+                        )
+                        .await
+                        .map(|_| ())
+                    }
+                }
+            },
+        ),
+        // Analytics: conversions scheduled by the outbox (a minute after payment), recorded.
+        every(
+            "analytics conversions",
+            Duration::from_secs(15),
+            shutdown.clone(),
+            {
+                let (db, cache) = (state.db.clone(), state.cache.clone());
+                move || {
+                    let (db, cache) = (db.clone(), cache.clone());
+                    async move {
+                        crate::services::analytics::conversions::run_due(
+                            &db,
+                            &cache,
+                            chrono::Utc::now(),
+                        )
+                        .await
+                        .map(|_| ())
+                    }
+                }
+            },
+        ),
+        // Analytics: the event stream written to Postgres (continuous).
+        tokio::spawn(crate::services::analytics::ingest::run(
+            state.db.clone(),
+            state.cache.clone(),
+            shutdown.clone(),
+        )),
         every("inventory", Duration::from_secs(24 * 3600), shutdown, {
             let db = state.db.clone();
             move || inventory::run_once(db.clone())

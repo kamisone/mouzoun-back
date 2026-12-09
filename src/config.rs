@@ -54,10 +54,22 @@ pub struct Config {
     pub worker: WorkerConfig,
     pub booking: BookingConfig,
     pub translate: TranslateConfig,
+    pub analytics: AnalyticsConfig,
     /// Shared with the Nuxt server (`NUXT_INTERNAL_API_TOKEN`): authenticates its internal calls
     /// (redirect and 404 hit counts). `INTERNAL_API_TOKEN`; when unset the counts are accepted from
     /// anyone (they only feed statistics and the bounded 404 log).
     pub internal_api_token: Option<String>,
+}
+
+/// First-party audience measurement (services::analytics).
+#[derive(Clone, Debug, Default)]
+pub struct AnalyticsConfig {
+    /// `ANALYTICS_PEPPER`: secret mixed into the hashes of the Level B visitor and session ids.
+    /// Unset: derived from `JWT_SECRET` (changing either starts new visitors).
+    pub pepper: Option<String>,
+    /// `ANALYTICS_GEOIP_DIR`: where the DB-IP Lite country database is kept (downloaded and
+    /// refreshed monthly by a job). Unset: no country is derived.
+    pub geoip_dir: Option<std::path::PathBuf>,
 }
 
 /// Machine translation of admin content (the "Générer" buttons). Uses Google Translate's free
@@ -524,6 +536,10 @@ impl Config {
             worker: WorkerConfig::from_env()?,
             booking: BookingConfig::from_env()?,
             translate: TranslateConfig::from_env()?,
+            analytics: AnalyticsConfig {
+                pepper: optional("ANALYTICS_PEPPER"),
+                geoip_dir: optional("ANALYTICS_GEOIP_DIR").map(Into::into),
+            },
             internal_api_token: optional("INTERNAL_API_TOKEN"),
         })
     }
@@ -772,6 +788,7 @@ mod tests {
                 ..BookingConfig::default()
             },
             translate: TranslateConfig::default(),
+            analytics: AnalyticsConfig::default(),
             internal_api_token: None,
         }
     }

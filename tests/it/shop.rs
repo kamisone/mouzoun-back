@@ -1925,3 +1925,82 @@ async fn without_the_webhook_secret_events_are_refused_and_the_checklist_fails(d
             .contains("STRIPE_WEBHOOK_SECRET")
     );
 }
+
+/// Analytics: a cash-on-delivery order is an `order_placed` conversion recorded by the server,
+/// once, without the order number, ids or the buyer's details.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_cod_order_is_one_order_placed_conversion(db: PgPool) {
+    let app = TestApp::new(db.clone()).await;
+    let s = shop(&db).await;
+    let mut v = Visitor::new(&app);
+    v.add(s.oil_1l, 2).await;
+    v.ship_to_morocco().await;
+    let (status, out) = v
+        .call(
+            Method::POST,
+            "/v1/shop/checkout",
+            Some(json!({ "payment_method": "cash_on_delivery", "email": "amina@example.com", "first_name": "Amina",
+                         "last_name": "Ait Ali", "phone": "+212600000000", "accept_terms": true,
+                         "analytics": { "level": "A", "locale": "fr" } })),
+            &[
+                ("idempotency-key", "k-cod".to_string()),
+                ("x-forwarded-for", "196.200.131.77".to_string()),
+                ("user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36".to_string()),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let number = out["order"]["number"].as_str().unwrap().to_string();
+    let id = order_id(&db, &number).await;
+    use mouzoun_api::services::analytics::conversions;
+    let r = Registry::new().register(Arc::new(conversions::ConversionHandler::new(
+        app.state.cache.clone(),
+    )));
+    for _ in 0..2 {
+        let at = Utc::now() + Duration::seconds(5);
+        while process_batch(&db, &r, 50, 8, at).await.unwrap().claimed > 0 {}
+        conversions::run_due(&db, &app.state.cache, Utc::now() + conversions::DELAY * 2)
+            .await
+            .unwrap();
+        // Replayed: nothing more.
+        sqlx::query("UPDATE outbox_events SET processed_at = NULL WHERE event_type LIKE 'order.%'")
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+    type Event = (String, String, Option<i16>, Option<i64>, Value, Value);
+    let rows: Vec<Event> = sqlx::query_as(
+        "SELECT name, level::text, step, value_minor, props, to_jsonb(e) - 'session_key' - 'visitor_key'
+         FROM analytics_events e",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let (name, level, step, value, props, row) = &rows[0];
+    let total: i64 = sqlx::query_scalar("SELECT total_minor FROM orders WHERE id = $1")
+        .bind(id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(
+        (name.as_str(), level.as_str(), *step, *value),
+        ("order_placed", "A", Some(4), Some(total))
+    );
+    assert_eq!(
+        (
+            props["payment_type"].as_str(),
+            props["items_count"].as_i64()
+        ),
+        (Some("cash_on_delivery"), Some(2))
+    );
+    let text = row.to_string().to_lowercase();
+    for secret in [
+        id.to_string(),
+        number.to_lowercase(),
+        "amina".into(),
+        "ait ali".into(),
+    ] {
+        assert!(!text.contains(&secret), "{secret} in {text}");
+    }
+}

@@ -141,6 +141,9 @@ pub struct CheckoutBody {
     /// whether an account already exists.
     #[serde(default)]
     pub create_account: bool,
+    /// The browser's measurement context (services::analytics::conversions), when measured.
+    #[serde(default)]
+    pub analytics: Option<crate::services::analytics::conversions::FunnelBody>,
 }
 
 fn field_error(field: &str, code: &str) -> AppError {
@@ -318,6 +321,14 @@ pub async fn checkout(
         .execute(&state.db)
         .await?;
     }
+    let visit = crate::modules::analytics::checkout_visit(
+        &state,
+        &client,
+        &jar,
+        &headers,
+        body.analytics.as_ref(),
+    )
+    .await;
     let key = idempotency_key(&headers);
     let state2 = state.clone();
     let invite = (body.create_account && user.is_none())
@@ -364,6 +375,20 @@ pub async fn checkout(
             }
             Err(e) => return Err(e.into()),
         };
+        {
+            // Kept until the payment (hold) and a day more: the conversion is recorded then.
+            let hold = created
+                .hold_expires_at
+                .map_or(0, |h| (h - ctx.now).num_seconds().max(0));
+            crate::services::analytics::conversions::remember(
+                &state.cache,
+                crate::services::analytics::conversions::Kind::Booking,
+                created.booking_id,
+                visit.as_ref(),
+                StdDuration::from_secs(hold as u64 + 24 * 3600),
+            )
+            .await;
+        }
         let access_token = manage::access_token(&state.config.jwt_secret, created.booking_id);
         let payment = if created.status == BookingStatus::AwaitingPayment && created.due_now_minor > 0 {
             let purpose = if created.payment_option == PaymentOption::Deposit {

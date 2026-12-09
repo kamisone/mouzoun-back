@@ -1,0 +1,347 @@
+{
+  "$comment": "The one source of the analytics events. Generates back/src/services/analytics/events_gen.rs, front/app/utils/analytics-events.ts and back/docs/analytics/events.md: run `UPDATE_ANALYTICS_EVENTS=1 cargo test --lib analytics::schema` after any change (a test fails while they differ). Names follow GA4's recommended events where one exists.",
+  "version": 1,
+  "types": {
+    "int": "Whole number, 0 to 1 000 000 000",
+    "bool": "true or false",
+    "code": "Machine code: a-z, 0-9 and _, 48 characters at most (error codes, reasons, payment types)",
+    "route": "Nuxt route name: letters, digits, - and _, 80 characters at most",
+    "label": "Short label (section analytics_label, list name): letters, digits, spaces, - and _, 64 characters at most",
+    "text": "Visitor-typed text (search): lower-cased, trimmed, 64 characters at most, dropped when it looks like an email, a phone number, a booking reference or a token",
+    "date": "Calendar date YYYY-MM-DD",
+    "uuid": "UUID",
+    "weekday": "1 (Monday) to 7 (Sunday)"
+  },
+  "groups": {
+    "booking_context": {
+      "nights": "int",
+      "lead_time_days": "int",
+      "party_size": "int",
+      "party_adults": "int",
+      "party_children": "int",
+      "rate_plan_code": "code",
+      "arrival_weekday": "weekday",
+      "arrival_date": "date"
+    }
+  },
+  "events": [
+    {
+      "name": "page_view",
+      "group": "site",
+      "description": "A page is shown: the first load (server-rendered) and every route change.",
+      "where": "plugins/analytics.client.ts (router.afterEach)",
+      "props": { "prev_route_name": "route" }
+    },
+    {
+      "name": "search",
+      "group": "site",
+      "description": "A search on the site (catalog search box).",
+      "where": "pages/stays/index.vue (filters applied)",
+      "props": { "search_term": "text", "results": "int" }
+    },
+    {
+      "name": "contact_submitted",
+      "group": "site",
+      "description": "The contact form was sent successfully.",
+      "where": "components/sections/Contact.vue",
+      "props": { "form_fields": "int" }
+    },
+    {
+      "name": "newsletter_subscribed",
+      "group": "site",
+      "description": "The newsletter form was sent successfully.",
+      "where": "components/sections/Newsletter.vue",
+      "props": {}
+    },
+    {
+      "name": "whatsapp_click",
+      "group": "site",
+      "description": "A WhatsApp link was clicked.",
+      "where": "components/sections/Contact.vue, layout footer",
+      "props": { "placement": "label" }
+    },
+    {
+      "name": "phone_click",
+      "group": "site",
+      "description": "A phone (tel:) link was clicked.",
+      "where": "components/sections/Contact.vue, layout footer",
+      "props": { "placement": "label" }
+    },
+    {
+      "name": "email_click",
+      "group": "site",
+      "description": "An email (mailto:) link was clicked.",
+      "where": "components/sections/Contact.vue, layout footer",
+      "props": { "placement": "label" }
+    },
+    {
+      "name": "map_directions_click",
+      "group": "site",
+      "description": "A map or directions link was clicked.",
+      "where": "components/marketing/MzMapEmbed.vue",
+      "props": { "placement": "label" }
+    },
+    {
+      "name": "gallery_open",
+      "group": "site",
+      "description": "A gallery section was opened in the lightbox.",
+      "where": "components/sections/Gallery.vue",
+      "props": { "section": "label" }
+    },
+    {
+      "name": "gallery_photo_view",
+      "group": "site",
+      "description": "A photo was shown in the gallery lightbox.",
+      "where": "components/gallery/GalleryLightbox.vue",
+      "props": { "section": "label", "media_id": "uuid" }
+    },
+    {
+      "name": "gallery_album_view",
+      "group": "site",
+      "description": "An album of the gallery viewer was opened.",
+      "where": "components/gallery/GalleryViewer.vue",
+      "props": { "section": "label", "album": "uuid" }
+    },
+    {
+      "name": "gallery_share",
+      "group": "site",
+      "description": "A gallery photo or album link was shared or copied.",
+      "where": "components/gallery/GalleryLightbox.vue, GalleryViewer.vue",
+      "props": { "section": "label", "media_id": "uuid" }
+    },
+    {
+      "name": "review_section_view",
+      "group": "site",
+      "description": "The reviews block of a product page came into view.",
+      "where": "components/reviews/ProductReviews.vue",
+      "item": "optional",
+      "props": { "count": "int" }
+    },
+    {
+      "name": "review_form_view",
+      "group": "site",
+      "description": "A guest opened the review form from their email.",
+      "where": "pages/reviews/[token]/index.vue",
+      "props": { "rating_preselected": "bool" }
+    },
+    {
+      "name": "review_submit",
+      "group": "site",
+      "description": "A guest sent their review.",
+      "where": "pages/reviews/[token]/index.vue",
+      "props": { "rating_bucket": "code", "product_reviews": "int", "photos": "bool" }
+    },
+    {
+      "name": "review_google_click",
+      "group": "site",
+      "description": "The Google reviews link was clicked.",
+      "where": "components/reviews/ReviewSummary.vue, pages/reviews/[token]/index.vue",
+      "props": { "place": "code" }
+    },
+    {
+      "name": "view_item_list",
+      "group": "booking",
+      "description": "A list of products was shown (catalog page, a page-builder section).",
+      "where": "pages/stays/index.vue, pages/activities/index.vue, sections",
+      "funnels": { "booking": null, "shop": null },
+      "props": { "item_list_name": "label", "items_count": "int" }
+    },
+    {
+      "name": "select_item",
+      "group": "booking",
+      "description": "A product was chosen from a list; item_list_name is the section's analytics_label on built pages.",
+      "where": "pages/stays/index.vue, sections",
+      "funnels": { "booking": null, "shop": null },
+      "item": "required",
+      "props": { "item_list_name": "label", "index": "int" }
+    },
+    {
+      "name": "view_item",
+      "group": "booking",
+      "description": "A product page was shown. Step 1 (Vue) of both funnels.",
+      "where": "components/booking/MzProductView.vue, pages/shop/[slug].vue",
+      "funnels": { "booking": 1, "shop": 1 },
+      "item": "required",
+      "props": { "price_eur_minor": "int" }
+    },
+    {
+      "name": "select_dates",
+      "group": "booking",
+      "description": "Stay or package dates were chosen (before the availability answer).",
+      "where": "components/booking/MzBookingWidget.vue",
+      "funnels": { "booking": null },
+      "item": "required",
+      "include": ["booking_context"],
+      "props": {}
+    },
+    {
+      "name": "select_slot",
+      "group": "booking",
+      "description": "An activity departure was chosen.",
+      "where": "components/booking/MzBookingWidget.vue",
+      "funnels": { "booking": null },
+      "item": "required",
+      "include": ["booking_context"],
+      "props": {}
+    },
+    {
+      "name": "availability_result",
+      "group": "booking",
+      "description": "The availability answer for the dates or slot. Step 2 (Dates) when available; otherwise the reason is the first drop-off reason.",
+      "where": "components/booking/MzBookingWidget.vue (quote response)",
+      "funnels": { "booking": 2 },
+      "step_when": { "available": true },
+      "item": "required",
+      "include": ["booking_context"],
+      "props": {
+        "available": "bool",
+        "reason": "code"
+      },
+      "required": ["available"]
+    },
+    {
+      "name": "add_extra",
+      "group": "booking",
+      "description": "An extra was added to the trip.",
+      "where": "pages/trip.vue",
+      "funnels": { "booking": null },
+      "item": "required",
+      "props": { "quantity": "int" }
+    },
+    {
+      "name": "remove_extra",
+      "group": "booking",
+      "description": "An extra was removed from the trip.",
+      "where": "pages/trip.vue",
+      "funnels": { "booking": null },
+      "item": "required",
+      "props": { "quantity": "int" }
+    },
+    {
+      "name": "apply_promo",
+      "group": "booking",
+      "description": "A promo code was tried (never the code itself).",
+      "where": "pages/trip.vue, pages/shop/checkout.vue",
+      "funnels": { "booking": null, "shop": null },
+      "props": { "valid": "bool", "reason": "code" },
+      "required": ["valid"]
+    },
+    {
+      "name": "begin_checkout",
+      "group": "booking",
+      "description": "The guest reached the details and payment step with a valid quote (or the request form of an on-request product). Step 3 (Paiement).",
+      "where": "pages/checkout.vue, pages/shop/checkout.vue",
+      "funnels": { "booking": 3, "shop": 3 },
+      "item": "optional",
+      "include": ["booking_context"],
+      "props": { "items_count": "int" }
+    },
+    {
+      "name": "add_guest_details",
+      "group": "booking",
+      "description": "The guest details were filled in and accepted.",
+      "where": "pages/checkout.vue",
+      "funnels": { "booking": null },
+      "props": {}
+    },
+    {
+      "name": "add_shipping_info",
+      "group": "shop",
+      "description": "A delivery method was chosen.",
+      "where": "pages/shop/checkout.vue",
+      "funnels": { "shop": null },
+      "props": { "shipping_tier": "code" }
+    },
+    {
+      "name": "add_payment_info",
+      "group": "booking",
+      "description": "A payment method was chosen and the payment started.",
+      "where": "pages/checkout.vue, pages/shop/checkout.vue",
+      "funnels": { "booking": null, "shop": null },
+      "props": { "payment_type": "code" }
+    },
+    {
+      "name": "hold_expired",
+      "group": "booking",
+      "description": "The hold on the dates expired before payment.",
+      "where": "pages/checkout.vue",
+      "funnels": { "booking": null },
+      "props": {}
+    },
+    {
+      "name": "payment_failed",
+      "group": "booking",
+      "description": "The payment provider declined or failed (its error code, never card details).",
+      "where": "pages/checkout.vue, pages/booking/[reference], pages/shop/checkout.vue",
+      "funnels": { "booking": null, "shop": null },
+      "props": { "error_code": "code", "payment_type": "code" }
+    },
+    {
+      "name": "checkout_error",
+      "group": "booking",
+      "description": "An error the guest saw in the funnel (the API error code).",
+      "where": "components/booking/MzBookingWidget.vue, pages/trip.vue, pages/checkout.vue, shop cart and checkout",
+      "funnels": { "booking": null, "shop": null },
+      "props": { "error_code": "code", "stage": "code" },
+      "required": ["error_code"]
+    },
+    {
+      "name": "purchase",
+      "group": "booking",
+      "description": "A booking or an order was paid (deposit included). Written by the server when the payment is confirmed. Step 4 (Payé).",
+      "where": "server: services/analytics/conversions.rs (payment confirmed)",
+      "server_only": true,
+      "funnels": { "booking": 4, "shop": 4 },
+      "item": "optional",
+      "include": ["booking_context"],
+      "props": { "payment_type": "code", "deposit_minor": "int", "items_count": "int", "item_kinds": "label" }
+    },
+    {
+      "name": "booking_request_submitted",
+      "group": "booking",
+      "description": "A request for an on-request product was sent (no payment). Step 4, \"demande envoyée\".",
+      "where": "server: services/analytics/conversions.rs (booking created as a request)",
+      "server_only": true,
+      "funnels": { "booking": 4 },
+      "item": "optional",
+      "include": ["booking_context"],
+      "props": { "items_count": "int", "item_kinds": "label" }
+    },
+    {
+      "name": "view_cart",
+      "group": "shop",
+      "description": "The shop cart was opened.",
+      "where": "components/shop cart drawer",
+      "funnels": { "shop": null },
+      "props": { "items_count": "int" }
+    },
+    {
+      "name": "add_to_cart",
+      "group": "shop",
+      "description": "A product was added to the cart (shop) or to the trip (booking). Step 2 (Panier) of the shop funnel.",
+      "where": "shop product page and cards, components/booking/MzBookingWidget.vue",
+      "funnels": { "shop": 2, "booking": null },
+      "item": "required",
+      "include": ["booking_context"],
+      "props": { "quantity": "int" }
+    },
+    {
+      "name": "remove_from_cart",
+      "group": "shop",
+      "description": "A product was removed from the cart or the trip.",
+      "where": "shop cart drawer, pages/trip.vue",
+      "funnels": { "shop": null, "booking": null },
+      "item": "required",
+      "props": { "quantity": "int" }
+    },
+    {
+      "name": "order_placed",
+      "group": "shop",
+      "description": "A shop order was placed without online payment (cash on delivery, pay at pickup, bank transfer). Step 4, \"commande passée\".",
+      "where": "server: services/analytics/conversions.rs (order placed)",
+      "server_only": true,
+      "funnels": { "shop": 4 },
+      "props": { "payment_type": "code", "items_count": "int" }
+    }
+  ]
+}

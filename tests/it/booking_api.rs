@@ -596,3 +596,281 @@ async fn expired_holds_cancel_their_payment_and_disputes_reach_staff(db: PgPool)
         .unwrap();
     assert_eq!(status, "cancelled");
 }
+
+// ---- Analytics: the server records the conversion ------------------------------------------------
+
+mod conversions {
+    use super::*;
+    use mouzoun_api::{
+        services::analytics::{
+            conversions::{self, ConversionHandler},
+            ingest,
+        },
+        worker::{Registry, process_batch},
+    };
+    use std::sync::Arc;
+
+    const UA: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+
+    pub async fn drain_outbox(app: &TestApp) {
+        let r = Registry::new().register(Arc::new(ConversionHandler::new(app.state.cache.clone())));
+        let at = Utc::now() + chrono::Duration::seconds(5);
+        while process_batch(&app.db, &r, 50, 8, at).await.unwrap().claimed > 0 {}
+        // The conversions are recorded a minute later (the job).
+        conversions::run_due(
+            &app.db,
+            &app.state.cache,
+            Utc::now() + conversions::DELAY * 2,
+        )
+        .await
+        .unwrap();
+    }
+
+    /// The visitor's request headers: IP, user agent, and for Level B the consent and visitor
+    /// cookies.
+    fn headers(level_b: Option<(&str, &str)>, key: &str) -> Vec<(&'static str, String)> {
+        let mut h = vec![
+            ("x-forwarded-for", "196.200.131.77".to_string()),
+            ("user-agent", UA.to_string()),
+            ("idempotency-key", key.to_string()),
+        ];
+        if let Some((consent, vid)) = level_b {
+            h.push(("cookie", format!("mz_consent={consent}; mz_vid={vid}")));
+        }
+        h
+    }
+
+    async fn checkout_measured(
+        app: &TestApp,
+        items: Value,
+        token: &str,
+        option: &str,
+        analytics: Value,
+        headers: &[(&str, String)],
+    ) -> Value {
+        let (status, _, body) = app
+            .send(
+                Method::POST,
+                "/v1/checkout",
+                Some(json!({
+                    "items": items, "quote_token": token, "customer": customer(), "payment_option": option,
+                    "accept_terms": true, "analytics": analytics,
+                })),
+                headers,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    #[derive(Debug, sqlx::FromRow)]
+    struct Conversion {
+        name: String,
+        level: String,
+        funnel: Option<String>,
+        step: Option<i16>,
+        item_id: Option<Uuid>,
+        value_minor: Option<i64>,
+        channel: String,
+        props: Value,
+        row: Value,
+    }
+
+    async fn conversions(db: &PgPool) -> Vec<Conversion> {
+        sqlx::query_as(
+            "SELECT name, level::text AS level, funnel, step, item_id, value_minor, channel, props,
+                    to_jsonb(e) - 'session_key' - 'visitor_key' AS row
+             FROM analytics_events e WHERE name IN ('purchase', 'booking_request_submitted', 'order_placed')",
+        )
+        .fetch_all(db)
+        .await
+        .unwrap()
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_paid_booking_is_one_purchase_without_ids_and_level_b_is_attributed(db: PgPool) {
+        let app = TestApp::new(db.clone()).await;
+        open_booking(&db).await;
+        rate_plan(&db).await;
+        let guests = guest_ids(&db).await;
+        let tent = accommodation(&db, "unit", 1).await;
+        let items = json!([stay(tent, guests.adult)]);
+        let token = quote(&app, items.clone()).await["quote_token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        // Full measurement accepted: the visit starts on an Instagram campaign link.
+        let now = Utc::now();
+        let consent = format!("1.{}.111.{}", Uuid::new_v4(), now.timestamp() - 60);
+        let (vid, sid) = (Uuid::new_v4().to_string(), Uuid::new_v4().to_string());
+        let mut h = headers(Some((&consent, &vid)), "k-b");
+        h.retain(|(k, _)| *k != "idempotency-key");
+        let batch = json!({ "level": "B", "sid": sid, "locale": "fr", "sent_at": now.timestamp_millis(), "events": [
+            { "name": "page_view", "t": now.timestamp_millis() - 1000, "route_name": "stays-slug___fr",
+              "path": "/fr/stays/tente?utm_source=instagram&utm_medium=social&utm_campaign=printemps" } ] });
+        let (status, _, _) = app.send(Method::POST, "/v1/collect", Some(batch), &h).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        ingest::drain(&app.db, &app.state.cache).await.unwrap();
+
+        let first = checkout_measured(
+            &app,
+            items.clone(),
+            &token,
+            "deposit",
+            json!({ "level": "B", "sid": sid, "locale": "fr" }),
+            &headers(Some((&consent, &vid)), "k-b"),
+        )
+        .await;
+        // Awaiting payment: nothing yet.
+        drain_outbox(&app).await;
+        assert!(conversions(&db).await.is_empty());
+
+        let payment_id = first["payment"]["payment_id"].as_str().unwrap();
+        let (status, _) = app
+            .request(
+                Method::POST,
+                &format!("/v1/payments/fake/{payment_id}/succeed"),
+                None,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        drain_outbox(&app).await;
+
+        let rows = conversions(&db).await;
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        let c = &rows[0];
+        assert_eq!(
+            (
+                c.name.as_str(),
+                c.level.as_str(),
+                c.funnel.as_deref(),
+                c.step
+            ),
+            ("purchase", "B", Some("booking"), Some(4))
+        );
+        assert_eq!((c.item_id, c.value_minor), (Some(tent), Some(6_000)));
+        assert_eq!(c.props["deposit_minor"], 1_800);
+        assert_eq!(
+            (c.props["nights"].as_i64(), c.props["party_size"].as_i64()),
+            (Some(2), Some(2))
+        );
+        // No booking, customer or payment id, no reference or email anywhere in the row.
+        let (booking_id, customer_id, reference): (Uuid, Uuid, String) =
+            sqlx::query_as("SELECT id, customer_id, reference FROM bookings")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        let text = c.row.to_string();
+        for secret in [
+            booking_id.to_string(),
+            customer_id.to_string(),
+            reference,
+            payment_id.to_string(),
+            "amina".into(),
+        ] {
+            assert!(
+                !text.to_lowercase().contains(&secret.to_lowercase()),
+                "{secret} in {text}"
+            );
+        }
+        // Level B: the session's source is written on the booking (no visitor or session id).
+        let attribution: Value = sqlx::query_scalar("SELECT attribution FROM bookings")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(attribution["channel"], c.channel.as_str());
+        assert_eq!(attribution["source"], "instagram");
+        assert_eq!(attribution["campaign"], "printemps");
+        assert_eq!(attribution["landing_page_route"], "stays-slug___fr");
+        assert_eq!(attribution["device_class"], "mobile");
+        let keys: Vec<&String> = attribution.as_object().unwrap().keys().collect();
+        assert!(
+            keys.iter()
+                .all(|k| !k.contains("session") && !k.contains("visitor")),
+            "{keys:?}"
+        );
+
+        // A replayed webhook and a replayed outbox event record nothing more.
+        let provider_payment_id: String =
+            sqlx::query_scalar("SELECT provider_payment_id FROM payments WHERE id = $1::uuid")
+                .bind(payment_id)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        let event = json!({ "id": "evt_replay", "type": "payment_intent.succeeded",
+                            "data": { "object": { "id": provider_payment_id, "amount_received": 1800 } } });
+        signed_webhook(&app, event).await;
+        sqlx::query(
+            "UPDATE outbox_events SET processed_at = NULL WHERE event_type LIKE 'booking.%'",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        drain_outbox(&app).await;
+        assert_eq!(conversions(&db).await.len(), 1);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn pay_at_camp_is_a_level_a_purchase_without_attribution(db: PgPool) {
+        let app = TestApp::new(db.clone()).await;
+        open_booking(&db).await;
+        rate_plan(&db).await;
+        let guests = guest_ids(&db).await;
+        let tent = accommodation(&db, "pool", 2).await;
+        let items = json!([stay(tent, guests.adult)]);
+        let token = quote(&app, items.clone()).await["quote_token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        // An automated browser (navigator.webdriver) browses first: its checkout is a bot's too.
+        let now = Utc::now();
+        let mut h = headers(None, "unused");
+        h.retain(|(k, _)| *k != "idempotency-key");
+        let batch = json!({ "level": "A", "locale": "fr", "sent_at": now.timestamp_millis(), "webdriver": true,
+                            "events": [{ "name": "page_view", "t": now.timestamp_millis() - 1000, "path": "/fr" }] });
+        let (status, _, _) = app.send(Method::POST, "/v1/collect", Some(batch), &h).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        ingest::drain(&app.db, &app.state.cache).await.unwrap();
+        // Level B asked without the consent cookie: the server downgrades to A.
+        let body = checkout_measured(
+            &app,
+            items.clone(),
+            &token,
+            "on_site",
+            json!({ "level": "B", "sid": Uuid::new_v4(), "locale": "fr" }),
+            &headers(None, "k-a"),
+        )
+        .await;
+        assert_eq!(body["booking"]["status"], "confirmed");
+        drain_outbox(&app).await;
+        let rows = conversions(&db).await;
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(
+            (rows[0].name.as_str(), rows[0].level.as_str()),
+            ("purchase", "A")
+        );
+        assert_eq!(rows[0].props["payment_type"], "on_site");
+        assert_eq!(rows[0].row["is_bot"], true);
+        let attribution: Option<Value> = sqlx::query_scalar("SELECT attribution FROM bookings")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert!(attribution.is_none());
+
+        // A checkout without the measurement context (refused, or the API alone) records nothing.
+        let (status, _) = checkout(&app, items, &token, "on_site", "k-none").await;
+        assert_eq!(status, StatusCode::OK);
+        drain_outbox(&app).await;
+        assert_eq!(conversions(&db).await.len(), 1);
+        // ... at once: the conversion does not wait for a context that will never come.
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM outbox_events WHERE event_type LIKE 'booking.%' AND processed_at IS NULL",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(waiting, 0);
+    }
+}
